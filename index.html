@@ -1,0 +1,2269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>세아씨엠 설비 통합 고장분석 플랫폼</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (Excel Parser & Generator) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        steel: {
+                            50: '#f4f6f8',
+                            100: '#e9ecef',
+                            200: '#dee2e6',
+                            300: '#ced4da',
+                            400: '#adb5bd',
+                            500: '#6c757d',
+                            600: '#495057',
+                            700: '#343a40',
+                            800: '#1e293b', // SeAH Corporate deep slate blue
+                            900: '#0f172a',
+                        },
+                        accent: {
+                            blue: '#0284c7', // Steel blue
+                            purple: '#6d28d9',
+                            emerald: '#059669',
+                            rose: '#e11d48',
+                            amber: '#d97706'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght=300;400;500;700;900&family=Fira+Code:wght@400;500&display=swap');
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 flex h-screen overflow-hidden">
+
+    <!-- Firebase Compat SDK Libraries -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <!-- Side Navigation Bar -->
+    <aside class="w-72 bg-steel-900 text-white flex flex-col justify-between hidden md:flex z-20 shrink-0">
+        <div>
+            <!-- Header Brand -->
+            <div class="p-6 border-b border-slate-800 flex items-center space-x-3">
+                <div class="bg-accent-blue p-2.5 rounded-lg text-white">
+                    <i class="fa-solid fa-industry text-xl animate-pulse"></i>
+                </div>
+                <div>
+                    <h1 class="font-black text-sm tracking-wider text-slate-100">SeAH CM</h1>
+                    <p class="text-[11px] text-slate-400">설비 통합 고장분석 플랫폼</p>
+                </div>
+            </div>
+
+            <!-- Sync Status Block -->
+            <div class="px-6 py-4 bg-slate-950/40 border-b border-slate-800">
+                <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+                    <span>클라우드 동기화</span>
+                    <span id="api-status-tag" class="text-accent-amber font-semibold">
+                        <i class="fa-solid fa-spinner animate-spin mr-1"></i>인증 대기중
+                    </span>
+                </div>
+                <button onclick="openConfigModal()" class="w-full text-left py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 rounded-xl border border-slate-700 flex justify-between items-center transition-all">
+                    <span><i class="fa-solid fa-gears mr-1.5 text-accent-blue"></i>전체 설정 및 클라우드</span>
+                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                </button>
+            </div>
+
+            <!-- Sidebar Navigation Links -->
+            <nav class="p-4 space-y-1">
+                <button onclick="switchMenu('history')" id="nav-history" class="nav-btn w-full flex items-center space-x-3 py-3 px-4 rounded-xl text-slate-300 hover:bg-steel-800 hover:text-white transition-all text-sm font-medium">
+                    <i class="fa-solid fa-magnifying-glass-chart text-lg text-accent-blue w-6 text-center"></i>
+                    <span>종합 고장 검색 및 대시보드</span>
+                </button>
+                <button onclick="switchMenu('register')" id="nav-register" class="nav-btn w-full flex items-center space-x-3 py-3 px-4 rounded-xl text-slate-300 hover:bg-steel-800 hover:text-white transition-all text-sm font-medium">
+                    <i class="fa-solid fa-file-excel text-lg text-accent-purple w-6 text-center"></i>
+                    <span>고장 및 엑셀 데이터 등록</span>
+                </button>
+                <button onclick="switchMenu('prediction')" id="nav-prediction" class="nav-btn w-full flex items-center space-x-3 py-3 px-4 rounded-xl text-slate-300 hover:bg-steel-800 hover:text-white transition-all text-sm font-medium">
+                    <i class="fa-solid fa-triangle-exclamation text-lg text-accent-rose w-6 text-center"></i>
+                    <span>AI 실시간 예지보전 보드</span>
+                </button>
+                <button onclick="switchMenu('chatbot')" id="nav-chatbot" class="nav-btn w-full flex items-center space-x-3 py-3 px-4 rounded-xl text-slate-300 hover:bg-steel-800 hover:text-white transition-all text-sm font-medium">
+                    <i class="fa-solid fa-brain text-lg text-accent-emerald w-6 text-center"></i>
+                    <span>SeAH 설비 전문가 챗봇</span>
+                </button>
+            </nav>
+        </div>
+
+        <div class="p-4 border-t border-steel-800 text-xs text-slate-400 text-center bg-slate-950/20">
+            <p>© 2026 (주)세아씨엠 설비 정밀 제어</p>
+            <span class="text-[10px] text-accent-blue block mt-1"><i class="fa-solid fa-circle-dot text-emerald-500 mr-1 animate-ping"></i>클라우드 동기화 활성</span>
+        </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-6 shrink-0 z-10 shadow-sm">
+            <div class="flex items-center space-x-3">
+                <button class="md:hidden text-slate-600 hover:text-slate-900 focus:outline-none" onclick="toggleMobileSidebar()">
+                    <i class="fa-solid fa-bars text-xl"></i>
+                </button>
+                <h2 id="current-menu-title" class="text-base font-black text-slate-800 flex items-center space-x-2"></h2>
+            </div>
+
+            <div class="flex items-center space-x-4">
+                <!-- Real-time Clock display -->
+                <span id="current-time-display" class="font-mono text-xs bg-slate-100 text-slate-700 font-bold py-1.5 px-3 rounded-xl border border-slate-200 hidden sm:inline-block">
+                    날짜 및 시간 동기화 중...
+                </span>
+                <span class="text-xs bg-sky-50 text-accent-blue font-bold py-1.5 px-3 rounded-xl border border-sky-100 hidden lg:inline-block">
+                    <i class="fa-solid fa-database text-accent-blue mr-1"></i> 총 <span id="header-data-count">0</span>건 데이터 로드됨
+                </span>
+                <button onclick="triggerResetConfirmation()" class="text-xs text-slate-500 hover:text-rose-600 transition-colors flex items-center space-x-1" title="기본 샘플 데이터로 복원">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span class="hidden xl:inline">샘플 초기화</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Content Frame -->
+        <div class="flex-1 overflow-y-auto custom-scrollbar p-6 bg-slate-50 space-y-6" id="content-area">
+
+            <!-- VIEW 1: FAILURE HISTORY & CORE ANALYTICS -->
+            <section id="view-history" class="menu-view space-y-6 hidden">
+                <!-- Time & Year Interactive Selector Frame -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-150 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div class="flex items-center space-x-2">
+                        <div class="p-2 bg-slate-100 rounded-lg text-slate-600"><i class="fa-regular fa-calendar-days"></i></div>
+                        <div>
+                            <h4 class="text-xs font-bold text-slate-700">분석 대상 시기 및 연도 설정</h4>
+                            <p class="text-[10px] text-slate-400">선택한 연도의 실적에 기초하여 모든 대시보드 KPI와 그래프가 즉시 연동 반영됩니다.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2 w-full sm:w-auto">
+                        <span class="text-xs font-bold text-slate-500 shrink-0">대상 분석 연도:</span>
+                        <select id="kpi-year-select" onchange="handleYearSelectChange()" class="bg-slate-50 border border-slate-200 text-slate-700 py-1.5 px-4 rounded-xl text-xs font-extrabold focus:outline-none focus:ring-2 focus:ring-accent-blue w-full sm:w-36">
+                            <option value="ALL">전체 연도 실적</option>
+                            <option value="2026">2026년</option>
+                            <option value="2025" selected>2025년</option>
+                            <option value="2024">2024년</option>
+                            <option value="2023">2023년</option>
+                            <option value="2022">2022년</option>
+                            <option value="2021">2021년</option>
+                            <option value="2020">2020년</option>
+                            <option value="2019">2019년</option>
+                            <option value="2018">2018년</option>
+                            <option value="2017">2017년</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Core KPI Card Statistics Row -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-150 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-500 font-semibold uppercase tracking-wider">누적 고장 분석 실적</p>
+                            <h3 class="text-2xl font-black text-slate-800 mt-1" id="stat-total-count">0건</h3>
+                        </div>
+                        <div class="p-3 bg-blue-50 text-accent-blue rounded-xl"><i class="fa-solid fa-database text-xl"></i></div>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-slate-150 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-500 font-semibold uppercase tracking-wider">누적 설비 정지 시간</p>
+                            <h3 class="text-2xl font-black text-slate-800 mt-1" id="stat-total-time">0분</h3>
+                        </div>
+                        <div class="p-3 bg-amber-50 text-accent-amber rounded-xl"><i class="fa-regular fa-clock text-xl"></i></div>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-slate-150 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-500 font-semibold uppercase tracking-wider">반복성 다발적 고장 비중</p>
+                            <h3 class="text-2xl font-black text-slate-800 mt-1" id="stat-repeat-rate">0%</h3>
+                        </div>
+                        <div class="p-3 bg-purple-50 text-accent-purple rounded-xl"><i class="fa-solid fa-arrows-spin text-xl"></i></div>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-slate-150 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-500 font-semibold uppercase tracking-wider">가피성 고장 비율(개선 가능)</p>
+                            <h3 class="text-2xl font-black text-slate-800 mt-1" id="stat-avoidable-rate">0%</h3>
+                        </div>
+                        <div class="p-3 bg-rose-50 text-accent-rose rounded-xl"><i class="fa-solid fa-triangle-exclamation text-xl"></i></div>
+                    </div>
+                </div>
+
+                <!-- DYNAMIC ANALYTICAL CHARTS (Visual Statistics) -->
+                <div class="bg-white p-6 rounded-3xl border border-slate-150 shadow-sm space-y-4">
+                    <div class="border-b border-slate-100 pb-3 flex flex-col sm:flex-row justify-between sm:items-center">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-800 flex items-center space-x-2">
+                                <i class="fa-solid fa-chart-line text-accent-blue text-md"></i>
+                                <span>설비 라인별 고장 통계 및 연도별 분석 추이</span>
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5">데이터 필터링 및 엑셀 업로드 시 실시간으로 차트가 재구성됩니다.</p>
+                        </div>
+                        <span class="text-[10px] text-slate-400 mt-2 sm:mt-0 font-medium">통계 범위: 클라우드 동기화 데이터</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-slate-50/50 p-4 rounded-2xl border border-slate-150 flex flex-col items-center justify-center min-h-[300px]">
+                            <h4 class="text-xs font-bold text-slate-600 mb-3" id="chart-line-title"><i class="fa-solid fa-chart-bar mr-1.5 text-accent-purple"></i>설비 라인별 고장 발생 누적 시간 (분)</h4>
+                            <div class="w-full h-56 relative">
+                                <canvas id="chart-by-line"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-slate-50/50 p-4 rounded-2xl border border-slate-150 flex flex-col items-center justify-center min-h-[300px]">
+                            <h4 class="text-xs font-bold text-slate-600 mb-3"><i class="fa-solid fa-chart-line mr-1.5 text-accent-emerald"></i>최근 10개년 고장 발생 추이 비교 (2017 ~ 2026)</h4>
+                            <div class="w-full h-56 relative">
+                                <canvas id="chart-by-year"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- FILTER MANAGEMENT BOARD -->
+                <div class="bg-white p-6 rounded-3xl border border-slate-150 shadow-sm space-y-4">
+                    <div class="flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center">
+                        <div class="flex items-center space-x-2">
+                            <i class="fa-solid fa-filter text-accent-blue text-sm"></i>
+                            <h3 class="text-sm font-bold text-slate-700">고장 이력 필터링 및 조치 검색</h3>
+                        </div>
+                        <span class="text-xs text-slate-400">라인 필터, 대분류, 검색어를 복합 적용할 수 있습니다.</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1.5">대상 설비 라인</label>
+                            <select id="filter-line" class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-blue focus:outline-none" onchange="applyFilters()">
+                                <option value="ALL">전체 라인 [ALL]</option>
+                                <option value="CPL">CPL (연산세정라인)</option>
+                                <option value="CRM">CRM (냉간압연기)</option>
+                                <option value="CGL">CGL (용융아연도금)</option>
+                                <option value="1CCL">1CCL (1착색라인)</option>
+                                <option value="2CCL">2CCL (2착색라인)</option>
+                                <option value="3CCL">3CCL (3착색라인)</option>
+                                <option value="ARP">ARP (산회수설비)</option>
+                                <option value="SSCL">SSCL (정정라인)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1.5">고장 유형 대분류</label>
+                            <select id="filter-category" class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-blue focus:outline-none" onchange="applyFilters()">
+                                <option value="ALL">전체 대분류</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-500 mb-1.5">통합 키워드 검색 (고장명, 원인, 조치, 대책 등)</label>
+                            <div class="relative">
+                                <input type="text" id="filter-search" placeholder="PLC 소손, MOTOR 진동, 밸브 고착 등 핵심 키워드 입력..." class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 pl-10 pr-4 rounded-xl text-xs focus:ring-2 focus:ring-accent-blue focus:outline-none" onkeyup="applyFilters()">
+                                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                                    <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RESULTS DATA TABLE -->
+                <div class="bg-white rounded-3xl border border-slate-150 shadow-sm overflow-hidden">
+                    <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                        <span class="text-xs text-slate-500 font-bold" id="results-count">검색 결과: 0건</span>
+                        <div class="flex items-center space-x-2 text-xs text-slate-400">
+                            <i class="fa-solid fa-circle-info text-slate-400"></i>
+                            <span>목록 항목을 선택하시면 조치 상세 및 대책 매뉴얼 팝업이 표시됩니다.</span>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100/70 text-slate-500 uppercase text-[11px] font-extrabold tracking-wider border-b border-slate-200">
+                                    <th class="py-4 px-6 text-center">라인</th>
+                                    <th class="py-4 px-4">발생일자</th>
+                                    <th class="py-4 px-6">고장명</th>
+                                    <th class="py-4 px-6">원인 분석 요약</th>
+                                    <th class="py-4 px-4 text-center">고장시간</th>
+                                    <th class="py-4 px-4 text-center">유형대분류</th>
+                                    <th class="py-4 px-4 text-center">반복여부</th>
+                                    <th class="py-4 px-6 text-center">상세보기</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-table-body" class="divide-y divide-slate-150 text-xs font-medium"></tbody>
+                        </table>
+                    </div>
+                    <div id="no-results-view" class="p-12 text-center hidden">
+                        <i class="fa-solid fa-magnifying-glass text-4xl text-slate-300 mb-3"></i>
+                        <p class="text-sm font-bold text-slate-600">필터 조건과 일치하는 고장 이력이 없습니다.</p>
+                        <p class="text-xs text-slate-400 mt-1">입력하신 검색어 또는 라인 필터를 변경해 보세요.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 2: REGISTER FAILURES & BULK EXCEL UPLOADER -->
+            <section id="view-register" class="menu-view space-y-6 hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Standard Failure Registration Form -->
+                    <div class="lg:col-span-7 bg-white p-6 rounded-3xl border border-slate-150 shadow-sm space-y-6">
+                        <div class="border-b border-slate-100 pb-4 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-base font-extrabold text-slate-800 flex items-center space-x-2">
+                                    <i class="fa-solid fa-file-invoice text-accent-purple text-md"></i>
+                                    <span>개별 신규 설비 고장 등록 폼</span>
+                                </h3>
+                                <p class="text-xs text-slate-500 mt-1">현장에서 발생한 개별 고장 분석 데이터 및 상세 조치 사항을 실시간으로 입력합니다.</p>
+                            </div>
+                        </div>
+
+                        <form id="failure-form" class="space-y-4" onsubmit="handleFormSubmit(event)">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">라인설비 선택 <span class="text-rose-500">*</span></label>
+                                    <select id="form-line" required class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none">
+                                        <option value="CPL">CPL (연산세정라인)</option>
+                                        <option value="CRM">CRM (냉간압연기)</option>
+                                        <option value="CGL">CGL (용융아연도금)</option>
+                                        <option value="1CCL">1CCL (1착색라인)</option>
+                                        <option value="2CCL">2CCL (2착색라인)</option>
+                                        <option value="3CCL">3CCL (3착색라인)</option>
+                                        <option value="ARP">ARP (산회수설비)</option>
+                                        <option value="SSCL">SSCL (정정라인)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">발생일자 <span class="text-rose-500">*</span></label>
+                                    <input type="date" id="form-date" required class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">시작시각 <span class="text-rose-500">*</span></label>
+                                    <input type="time" id="form-start-time" required class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none" onchange="calculateDuration()">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">종료시각 <span class="text-rose-500">*</span></label>
+                                    <input type="time" id="form-end-time" required class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none" onchange="calculateDuration()">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">고장정지시간 (분)</label>
+                                    <input type="number" id="form-duration" placeholder="분 단위" required class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">가피 여부</label>
+                                    <select id="form-avoidable" class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none">
+                                        <option value="불가피">불가피</option>
+                                        <option value="가피">가피 (개선 조치대상)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">반복 여부</label>
+                                    <select id="form-repeat" class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none">
+                                        <option value="X">X (일회성 고장)</option>
+                                        <option value="O">O (반복적 열화)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">고장 대분류</label>
+                                    <select id="form-category-main" class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-3 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none">
+                                        <option value="PLC">PLC</option>
+                                        <option value="모터">모터</option>
+                                        <option value="X-Ray">X-Ray</option>
+                                        <option value="전장품">전장품</option>
+                                        <option value="미분류">미분류</option>
+                                        <option value="휴먼에러">휴먼에러</option>
+                                        <option value="센서">센서</option>
+                                        <option value="기타">기타</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1.5">고장명 <span class="text-rose-500">*</span></label>
+                                <input type="text" id="form-name" required placeholder="예: CGL #2 Tension Leveler 기어 가이드 균열 소손" class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-4 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1.5">상세 발생 원인 분석 <span class="text-rose-500">*</span></label>
+                                <textarea id="form-cause" required rows="2" placeholder="정량적/공학적 발생 원인 기술..." class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-4 rounded-xl text-xs focus:ring-2 focus:ring-accent-purple focus:outline-none custom-scrollbar"></textarea>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">현장 응급조치 사항</label>
+                                    <textarea id="form-action" rows="2" placeholder="현장에서 조치한 임시 처방 또는 부품 복구..." class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-4 rounded-xl text-xs focus:ring-2 focus:ring-accent-blue focus:outline-none custom-scrollbar"></textarea>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">재발 방지 정비 대책</label>
+                                    <textarea id="form-prevention" rows="2" placeholder="주기 정비 보강, 윤활 등 차단 전략..." class="w-full bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-4 rounded-xl text-xs focus:ring-2 focus:ring-accent-blue focus:outline-none custom-scrollbar"></textarea>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="w-full bg-accent-purple hover:bg-purple-700 text-white font-extrabold text-xs py-3 rounded-xl shadow-md shadow-purple-200 flex justify-center items-center space-x-2 transition-all">
+                                <i class="fa-solid fa-paper-plane"></i>
+                                <span>고장 분석 클라우드 즉시 반영</span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Excel Upload and Standard Template Guide Panel -->
+                    <div class="lg:col-span-5 space-y-6">
+                        <div class="bg-white p-6 rounded-3xl border border-slate-150 shadow-sm space-y-4">
+                            <div class="border-b border-slate-100 pb-3 flex items-center justify-between">
+                                <h3 class="text-sm font-extrabold text-slate-800 flex items-center space-x-2">
+                                    <i class="fa-solid fa-file-excel text-accent-blue text-lg"></i>
+                                    <span>SeAH CM 대량 엑셀 업로드 센터</span>
+                                </h3>
+                                <span class="bg-sky-50 text-accent-blue text-[10px] font-bold py-0.5 px-2 rounded">실시간 일괄 로드</span>
+                            </div>
+                            <p class="text-xs text-slate-500 leading-relaxed">
+                                공장에서 기록 관리되고 있는 연도별 고장분석 이력 엑셀(.xlsx) 원본 시트를 아래에 올려 놓으면 **SheetJS 기반으로 데이터를 완벽 분해**하여 Firestore에 배치 연동됩니다.
+                            </p>
+
+                            <!-- Dropzone with Native File Trigger -->
+                            <div id="dropzone" class="border-2 border-dashed border-accent-blue/30 hover:border-accent-blue rounded-3xl p-6 bg-sky-50/10 hover:bg-sky-50/20 flex flex-col items-center justify-center text-center cursor-pointer transition-all" onclick="document.getElementById('excel-file-input').click()">
+                                <input type="file" id="excel-file-input" class="hidden" accept=".xlsx, .xls" onchange="handleExcelFileSelect(event)">
+                                <i class="fa-solid fa-file-invoice-dollar text-3xl text-accent-blue mb-3 animate-bounce"></i>
+                                <span class="text-xs font-bold text-slate-700">여기에 Excel 파일을 드래그하거나 클릭해 주세요</span>
+                                <span class="text-[10px] text-slate-400 mt-1">.xlsx / .xls 표준 파일 연동</span>
+                            </div>
+                            <div id="csv-upload-result" class="hidden p-3 bg-emerald-50 text-accent-emerald rounded-xl text-xs flex items-center space-x-2">
+                                <i class="fa-regular fa-circle-check text-md"></i>
+                                <span id="csv-upload-text"></span>
+                            </div>
+
+                            <!-- Native Download Excel Template Button -->
+                            <button onclick="downloadExcelTemplate()" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold border border-slate-200 flex justify-center items-center space-x-2 transition-all">
+                                <i class="fa-solid fa-download text-accent-blue"></i>
+                                <span>표준 등록 엑셀 템플릿 양식 다운로드</span>
+                            </button>
+                        </div>
+
+                        <!-- SeAH CM Standard Excel Template Spec Guide -->
+                        <div class="bg-white p-6 rounded-3xl border border-slate-150 shadow-sm space-y-3">
+                            <h4 class="text-xs font-extrabold text-slate-700 flex items-center space-x-1.5">
+                                <i class="fa-solid fa-table text-accent-purple"></i>
+                                <span>세아씨엠 표준 고장 엑셀 양식 가이드</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-400 leading-relaxed">
+                                업로드 엑셀 파일은 아래와 같은 구성열(Header) 순서대로 정비가 완료되어 있어야 정상 파싱이 가능합니다.
+                            </p>
+                            <div class="overflow-x-auto custom-scrollbar">
+                                <table class="w-full text-center border-collapse text-[10px] font-mono text-slate-600">
+                                    <thead>
+                                        <tr class="bg-slate-100 border-b border-slate-200">
+                                            <th class="p-1.5 font-bold">열 번호</th>
+                                            <th class="p-1.5 font-bold">대표 항목</th>
+                                            <th class="p-1.5 font-bold">입력 예시</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        <tr>
+                                            <td class="p-1.5 text-blue-600">A (1열)</td>
+                                            <td class="p-1.5 font-bold">라인코드</td>
+                                            <td class="p-1.5 text-slate-400">CRM, CGL</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-1.5 text-blue-600">B (2열)</td>
+                                            <td class="p-1.5 font-bold">발생일자</td>
+                                            <td class="p-1.5 text-slate-400">2025-05-14</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-1.5 text-blue-600">C (3열)</td>
+                                            <td class="p-1.5 font-bold">고장설비명</td>
+                                            <td class="p-1.5 text-slate-400">도금 포트 인덕터 트립</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-1.5 text-blue-600">D (4열)</td>
+                                            <td class="p-1.5 font-bold">구체적 원인</td>
+                                            <td class="p-1.5 text-slate-400">코일 냉각 수계 압력 저하</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-1.5 text-blue-600">E (5열)</td>
+                                            <td class="p-1.5 font-bold">시간 (분)</td>
+                                            <td class="p-1.5 text-slate-400">45</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-1.5 text-blue-600">F (6열)</td>
+                                            <td class="p-1.5 font-bold">대분류 유형</td>
+                                            <td class="p-1.5 text-slate-400">PLC, 모터, 센서, X-Ray</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-1.5 text-blue-600">G (7열)</td>
+                                            <td class="p-1.5 font-bold">가피 여부</td>
+                                            <td class="p-1.5 text-slate-400">가피 / 불가피</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-1.5 text-blue-600">H (8열)</td>
+                                            <td class="p-1.5 font-bold">반복 여부</td>
+                                            <td class="p-1.5 text-slate-400">O / X</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 3: AI PREDICTIVE MAINTENANCE RISK BOARD -->
+            <section id="view-prediction" class="menu-view space-y-6 hidden">
+                <div class="grid grid-cols-1 xl:grid-cols-4 gap-6">
+                    <!-- Left Hand Info & Dynamic Summary -->
+                    <div class="xl:col-span-1 bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 rounded-3xl shadow-xl flex flex-col justify-between space-y-4">
+                        <div>
+                            <span class="text-[10px] bg-sky-500/20 text-sky-300 py-1 px-2.5 rounded-full font-bold uppercase tracking-widest">
+                                <i class="fa-solid fa-microchip mr-1"></i> SeAH AI 분석 시스템
+                            </span>
+                            <h3 class="text-lg font-black mt-2">라인별 예지보전 추적기</h3>
+                            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                우측의 공정 라인별 서브 탭을 선택하세요. 각 라인에서 축적된 통계적 실적 데이터와 고장 재발 주기를 종합 연산하여 정확한 위험인자가 실시간 분석 출력됩니다.
+                            </p>
+                        </div>
+                        <div class="bg-slate-950/40 p-4 rounded-2xl border border-slate-700/50 text-[11px] leading-relaxed text-slate-300">
+                            <span class="font-bold text-white"><i class="fa-solid fa-calculator text-accent-amber mr-1"></i> 통계식 분석 지표:</span> 
+                            동적 MTBF(평균 고장 간격), 누적 비가동 영향(분), 조치 이력 및 가피성 여부를 실시간 결합하여 리스크 단계(위험/주의/정상)를 자동 정비합니다.
+                        </div>
+                    </div>
+
+                    <!-- Main Tabbed Prediction Framework -->
+                    <div class="xl:col-span-3 bg-white p-6 rounded-3xl border border-slate-150 shadow-sm space-y-4">
+                        <!-- Navigation Tabs for Industrial Lines -->
+                        <div class="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3">
+                            <button onclick="filterPredictionLine('ALL')" id="tab-pred-ALL" class="pred-tab-btn py-2 px-4 rounded-xl text-xs font-bold bg-steel-800 text-white transition-all shadow-sm">전체 라인 종합</button>
+                            <button onclick="filterPredictionLine('CPL')" id="tab-pred-CPL" class="pred-tab-btn py-2 px-4 rounded-xl text-xs font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all">CPL 세정라인</button>
+                            <button onclick="filterPredictionLine('CRM')" id="tab-pred-CRM" class="pred-tab-btn py-2 px-4 rounded-xl text-xs font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all">CRM 압연기</button>
+                            <button onclick="filterPredictionLine('CGL')" id="tab-pred-CGL" class="pred-tab-btn py-2 px-4 rounded-xl text-xs font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all">CGL 아연도금</button>
+                            <button onclick="filterPredictionLine('CCL')" id="tab-pred-CCL" class="pred-tab-btn py-2 px-4 rounded-xl text-xs font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all">CCL 도장라인</button>
+                            <button onclick="filterPredictionLine('OTHERS')" id="tab-pred-OTHERS" class="pred-tab-btn py-2 px-4 rounded-xl text-xs font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all">기타/유틸리티</button>
+                        </div>
+
+                        <!-- Alerts Box -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="ai-alert-board-container"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 4: GEMINI AI MULTI-EQUIPMENT ENGINEERING CHATBOT -->
+            <section id="view-chatbot" class="menu-view space-y-6 hidden">
+                <div class="bg-white p-6 rounded-3xl border border-slate-150 shadow-sm flex flex-col h-[640px]">
+                    <!-- Chatbot Header -->
+                    <div class="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between shrink-0 gap-2">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-800 flex items-center space-x-2">
+                                <span class="relative flex h-2.5 w-2.5">
+                                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                  <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                                </span>
+                                <span>세아씨엠 종합 설비 공학 전문가 챗봇</span>
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5 font-medium">전기 계통뿐만 아니라 도금라인, 압연 설비, 유압 장치 및 유틸리티 등 세아씨엠의 기계/공학 전반을 지원합니다.</p>
+                        </div>
+                        <div class="flex items-center space-x-1.5 bg-slate-100 p-1.5 rounded-lg border border-slate-200 self-start sm:self-auto">
+                            <span class="text-[10px] font-bold text-slate-500">실시간 이력 컨텍스트 연동</span>
+                            <input type="checkbox" id="chat-inject-context" checked class="w-3.5 h-3.5 accent-accent-blue rounded cursor-pointer">
+                        </div>
+                    </div>
+
+                    <!-- API Key Banner for Chatbot -->
+                    <div id="chatbot-api-key-banner" class="bg-amber-50 border border-amber-200 rounded-2xl p-3 my-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shrink-0">
+                        <div class="flex items-center space-x-2 text-xs text-amber-800 font-bold">
+                            <i class="fa-solid fa-key text-amber-500 animate-pulse"></i>
+                            <span>Gemini API Key를 아래에 등록하여 실시간 무한 분석 답변을 활성화하세요.</span>
+                        </div>
+                        <div class="flex items-center space-x-2 w-full sm:w-auto">
+                            <input type="password" id="chatbot-api-key-input" oninput="syncGeminiKey(this.value)" placeholder="AI_..." class="flex-1 sm:flex-initial bg-white border border-amber-300 rounded-lg px-2.5 py-1 text-[11px] w-full sm:w-44 focus:outline-none focus:ring-1 focus:ring-amber-500">
+                            <button onclick="saveChatKey()" class="bg-amber-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg hover:bg-amber-700 transition-colors shrink-0">적용</button>
+                        </div>
+                    </div>
+
+                    <div id="chatbot-api-connected-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 my-3 flex items-center justify-between shrink-0">
+                        <div class="flex items-center space-x-2 text-xs text-emerald-800 font-bold">
+                            <i class="fa-solid fa-circle-check text-emerald-500"></i>
+                            <span>Gemini 2.5 Pro 클라우드 공학 엔진 연동 중</span>
+                        </div>
+                        <button onclick="clearChatKey()" class="text-[10px] text-rose-600 hover:text-rose-800 underline font-semibold">키 해제/변경</button>
+                    </div>
+
+                    <!-- Chat Log Area -->
+                    <div id="chat-box" class="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 text-xs bg-slate-50/50 rounded-2xl border border-slate-100 mb-3">
+                        <div class="flex items-start space-x-2.5">
+                            <div class="bg-gradient-to-tr from-accent-blue to-accent-purple text-white p-2 rounded-xl text-center shrink-0 font-bold">
+                                <i class="fa-solid fa-robot"></i>
+                            </div>
+                            <div class="bg-slate-100 p-3 rounded-2xl max-w-[85%] text-slate-700 leading-relaxed shadow-sm">
+                                <p class="font-bold text-slate-800 text-[11px] mb-1">SeAH 설비 관리 기술 고문</p>
+                                안녕하십니까! 세아씨엠 설비 정밀 제어 및 종합 공학 진단을 담당하는 AI 기술 전문가입니다. 
+                                압연설비(CRM), 도금설비(CGL), 컬러도장(CCL) 등 공장 내 회전기기, 유압계통, 고주파 유도가열기 및 가스 오븐 열원 제어에 대한 전문적인 공학 솔루션을 제안합니다.<br><br>
+                                <strong class="text-accent-blue font-bold">🛠️ 어떤 분석과 솔루션이 필요하십니까?</strong>
+                                <ul class="list-disc pl-4 mt-1 space-y-1 text-slate-500 font-medium">
+                                    <li>"CGL 라인 도금 포트 유도가열 루프의 이상 가열 원인 및 가이드"</li>
+                                    <li>"냉간 압연기(CRM) 오일 쿨링 밸브 유압 저하 문제와 트러블슈팅법은?"</li>
+                                    <li>"Tension Leveler 장력 제어 모터 절연 파괴 여부 진단 루틴"</li>
+                                    <li>"기어 감속기 하우징의 비파괴 진동 주파수 측정 절차 설명"</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chat Message Input -->
+                    <div class="shrink-0 pt-1">
+                        <div class="flex space-x-2">
+                            <input type="text" id="chat-input" placeholder="세아씨엠 기계, 전기, 가스, 유압 설비 등 모든 정비 공학 질문을 입력해 주세요..." class="flex-1 bg-slate-50 border border-slate-200 text-slate-700 py-2.5 px-4 rounded-xl text-xs focus:ring-2 focus:ring-accent-blue focus:outline-none" onkeydown="if(event.key === 'Enter') sendChatMessage()">
+                            <button onclick="sendChatMessage()" class="bg-accent-blue hover:bg-blue-700 text-white font-bold text-xs px-4 rounded-xl transition-all shadow-md flex items-center justify-center space-x-1.5">
+                                <i class="fa-regular fa-paper-plane"></i>
+                                <span>전송</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Modal 1: Environmental Config Manager -->
+    <div id="config-modal" class="fixed inset-0 bg-slate-900/60 flex items-center justify-center hidden z-50">
+        <div class="bg-white w-full max-w-lg p-6 rounded-3xl border border-slate-200 shadow-2xl space-y-5">
+            <div class="border-b border-slate-100 pb-3 flex justify-between items-center">
+                <h3 class="text-base font-extrabold text-slate-800 flex items-center space-x-2">
+                    <i class="fa-solid fa-circle-nodes text-accent-blue"></i>
+                    <span>클라우드(Firebase) 및 AI API Key 설정</span>
+                </h3>
+                <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <div class="space-y-4">
+                <div class="bg-blue-50/40 p-4 rounded-2xl border border-blue-100 space-y-3">
+                    <label class="block text-xs font-bold text-accent-blue">
+                        <i class="fa-solid fa-brain mr-1.5"></i>Gemini API Key
+                    </label>
+                    <input type="password" id="config-gemini-key" oninput="syncGeminiKey(this.value)" placeholder="AI 전문가 실시간 연동을 위한 API 키 입력..." class="w-full bg-white border border-slate-200 text-slate-700 py-2 px-3 rounded-lg text-xs focus:ring-1 focus:ring-accent-blue focus:outline-none">
+                    <p class="text-[10px] text-slate-400 leading-relaxed">입력하지 않는 경우, 로컬 수집 지식을 활용하는 AI 시뮬레이터 동작 모드로 가동됩니다.</p>
+                </div>
+
+                <div class="space-y-2">
+                    <h4 class="text-xs font-bold text-slate-700"><i class="fa-solid fa-cloud-arrow-up text-accent-emerald mr-1"></i>현재 가동중인 Firebase 클라우드 연결</h4>
+                    <p class="text-[10px] text-slate-400 leading-relaxed">본 대시보드는 세아씨엠 보안 규격에 따라 격리된 실시간 Firestore Storage와 암호화 소켓 연동 중입니다.</p>
+                    <div class="bg-slate-100 p-3 rounded-xl border border-slate-200 space-y-1 text-[10px] font-mono text-slate-600">
+                        <div><strong>ProjectId:</strong> index-35ed1</div>
+                        <div><strong>AuthDomain:</strong> index-35ed1.firebaseapp.com</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex space-x-2 justify-end pt-3">
+                <button onclick="closeConfigModal()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 px-6 rounded-xl transition-all shadow-md">환경 설정 확인 완료</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Failure Detailed Inspection Modal Card -->
+    <div id="detail-modal" class="fixed inset-0 bg-slate-900/60 flex items-center justify-center hidden z-50">
+        <div class="bg-white w-full max-w-2xl p-6 rounded-3xl border border-slate-200 shadow-2xl space-y-5">
+            <div class="border-b border-slate-150 pb-3 flex justify-between items-center bg-slate-50/50 p-4 -mx-6 -mt-6 rounded-t-3xl">
+                <div class="flex items-center space-x-2">
+                    <span id="detail-line-badge" class="font-black text-white px-3 py-1 rounded-full text-[10px] tracking-wide">CPL</span>
+                    <h3 class="text-sm font-extrabold text-slate-850" id="detail-title">고장 분석 제목</h3>
+                </div>
+                <button onclick="closeDetailModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-150 text-xs">
+                <div>
+                    <span class="block text-slate-400 text-[10px] font-bold">발생 월일</span>
+                    <span class="font-bold text-slate-700" id="detail-date">-</span>
+                </div>
+                <div>
+                    <span class="block text-slate-400 text-[10px] font-bold">라인 가동 정지 시간</span>
+                    <span class="font-bold text-slate-700" id="detail-duration">-</span>
+                </div>
+                <div>
+                    <span class="block text-slate-400 text-[10px] font-bold">유형 / 설비대분류</span>
+                    <span class="font-bold text-slate-700" id="detail-category">-</span>
+                </div>
+                <div>
+                    <span class="block text-slate-400 text-[10px] font-bold">반복성 / 가피여부</span>
+                    <span class="font-bold text-slate-700" id="detail-repeat-avoidable">-</span>
+                </div>
+            </div>
+
+            <div class="space-y-4 text-xs">
+                <div class="bg-amber-50/50 p-4 rounded-2xl border border-amber-100">
+                    <h4 class="font-extrabold text-accent-amber mb-1.5 flex items-center space-x-1">
+                        <i class="fa-solid fa-circle-question"></i>
+                        <span>구체적 발생 원인</span>
+                    </h4>
+                    <p class="text-slate-700 leading-relaxed font-semibold" id="detail-cause">-</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="bg-blue-50/50 p-4 rounded-2xl border border-blue-100">
+                        <h4 class="font-extrabold text-accent-blue mb-1.5 flex items-center space-x-1">
+                            <i class="fa-solid fa-wrench"></i>
+                            <span>현장 응급 정비 조치</span>
+                        </h4>
+                        <p class="text-slate-700 leading-relaxed font-semibold" id="detail-action">-</p>
+                    </div>
+                    <div class="bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100">
+                        <h4 class="font-extrabold text-accent-emerald mb-1.5 flex items-center space-x-1">
+                            <i class="fa-solid fa-shield-halved"></i>
+                            <span>재발방지 원천 조치 대책</span>
+                        </h4>
+                        <p class="text-slate-700 leading-relaxed font-semibold" id="detail-prevention">-</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-3 border-t border-slate-100 text-xs">
+                <span class="text-slate-400"><i class="fa-solid fa-paperclip mr-1"></i> 정밀 정비 가이드 연동 완료</span>
+                <button onclick="closeDetailModal()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 px-6 rounded-xl transition-all">확인 완료</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Custom Premium Confirmation Dialogue (iframe-friendly replacement of confirm()) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 flex items-center justify-center hidden z-[100]">
+        <div class="bg-white w-full max-w-md p-6 rounded-3xl border border-slate-200 shadow-2xl space-y-4">
+            <h3 class="text-sm font-extrabold text-slate-800 flex items-center space-x-2">
+                <i class="fa-solid fa-circle-question text-accent-rose text-md"></i>
+                <span>정비 플랫폼 작업 승인</span>
+            </h3>
+            <p id="confirm-modal-msg" class="text-xs text-slate-600 leading-relaxed">이 작업을 실행하시겠습니까?</p>
+            <div class="flex space-x-2 justify-end pt-2">
+                <button id="confirm-modal-cancel" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2 px-4 rounded-xl transition-all">취소</button>
+                <button id="confirm-modal-ok" class="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs py-2 px-4 rounded-xl transition-all shadow-md">승인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Frame -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-slate-900 text-white py-3.5 px-5 rounded-2xl shadow-xl border border-steel-700 hidden items-center space-x-3 z-[150] transition-all transform translate-y-2 opacity-0 text-xs font-bold">
+        <span id="toast-icon" class="text-accent-blue"><i class="fa-solid fa-circle-info"></i></span>
+        <span id="toast-message">토스트 알림 메시지</span>
+    </div>
+
+    <script>
+        // CONFIGURATION VARIABLES (User-customizable, persistent via localStorage)
+        let GEMINI_API_KEY = localStorage.getItem('MY_GEMINI_KEY') || ""; 
+        let currentUser = null; 
+        let currentPredLine = 'ALL'; // Keeps track of active tab for AI prediction cards
+
+        // SECURE WEB APP FIREBASE PROJECT CONFIGURATION
+        const firebaseConfig = {
+            apiKey: "AIzaSyA2_0cV4F2q1ArzVsCG7RGEY_p0pRZd-A8",
+            authDomain: "index-35ed1.firebaseapp.com",
+            projectId: "index-35ed1",
+            storageBucket: "index-35ed1.firebasestorage.app",
+            messagingSenderId: "55694742809",
+            appId: "1:55694742809:web:f2a9f1d77e92e76899a188"
+        };
+
+        // IN-MEMORY failure database synchronized with Firestore
+        let failureDatabase = [];
+
+        // Dynamic Chart Tracking
+        let chartLineInstance = null;
+        let chartYearInstance = null;
+
+        // Custom Confirm Dialogue Promise Helper
+        function customConfirm(message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                const msg = document.getElementById('confirm-modal-msg');
+                const btnOk = document.getElementById('confirm-modal-ok');
+                const btnCancel = document.getElementById('confirm-modal-cancel');
+
+                msg.innerText = message;
+                modal.classList.remove('hidden');
+
+                const cleanUp = (result) => {
+                    modal.classList.add('hidden');
+                    btnOk.onclick = null;
+                    btnCancel.onclick = null;
+                    resolve(result);
+                };
+
+                btnOk.onclick = () => cleanUp(true);
+                btnCancel.onclick = () => cleanUp(false);
+            });
+        }
+
+        // Live Date & Time clock display loop
+        function startRealtimeClock() {
+            const displayEl = document.getElementById('current-time-display');
+            function updateClock() {
+                const now = new Date();
+                const year = now.getFullYear();
+                const month = String(now.getMonth() + 1).padStart(2, '0');
+                const date = String(now.getDate()).padStart(2, '0');
+                const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+                const day = weekdays[now.getDay()];
+                const hours = String(now.getHours()).padStart(2, '0');
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+                const seconds = String(now.getSeconds()).padStart(2, '0');
+                
+                if (displayEl) {
+                    displayEl.innerHTML = `<i class="fa-regular fa-clock mr-1.5 text-accent-blue animate-pulse"></i> ${year}년 ${month}월 ${date}일 (${day}) ${hours}:${minutes}:${seconds}`;
+                }
+            }
+            updateClock();
+            setInterval(updateClock, 1000);
+        }
+
+        // Life-Cycle Event Handlers
+        window.onload = async function() {
+            startRealtimeClock();
+            showToast("세아씨엠 설비 정비 시스템 및 보안 익명 연결 구동...", "info");
+            
+            // SPA view set initial route
+            switchMenu('history'); 
+
+            // Initialize infrastructure authentication (Rule 3 준수)
+            await initCloudInfrastructure();
+
+            // Load saved key credentials
+            initAPIKeyFromStorage();
+        };
+
+        // RULE 3 - AUTHENTICATION PRIOR TO QUERY INVOCATIONS
+        async function initCloudInfrastructure() {
+            try {
+                if (firebase.apps.length === 0) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                const auth = firebase.auth();
+                
+                let userCredential;
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    userCredential = await auth.signInWithCustomToken(__initial_auth_token);
+                } else {
+                    userCredential = await auth.signInAnonymously();
+                }
+                
+                currentUser = userCredential.user;
+                console.log("Firebase Authenticated Successfully. SeAH Local Node UID:", currentUser.uid);
+
+                // Update UI Connect Sign
+                document.getElementById('api-status-tag').innerHTML = `
+                    <i class="fa-solid fa-cloud text-accent-emerald mr-1 animate-pulse"></i>실시간 클라우드 연결됨
+                `;
+
+                // START SNAPSHOT SYNC WITH STRICT PATH (Rule 1 & Rule 2 & Rule 3 준수)
+                startRealtimeFailureSync();
+
+            } catch (err) {
+                console.error("Firebase Initialization Error: ", err);
+                document.getElementById('api-status-tag').innerHTML = `
+                    <i class="fa-solid fa-triangle-exclamation text-accent-rose mr-1"></i>보안 프로젝트 에러
+                `;
+                showToast("Firebase 보안인증 실패: " + err.message, "error");
+                
+                // Static Fallback in case of sandboxed offline environment
+                failureDatabase = getLocalBackupData();
+                renderFailureHistory();
+                populateClassificationOptions();
+                generateCharts();
+                generateAIPredictionCards();
+            }
+        }
+
+        // RULE 1: Strict Paths, RULE 2: No Complex Queries, RULE 3: Guard before operation
+        function startRealtimeFailureSync() {
+            if (!currentUser) return; // Rule 3 Guard
+
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'index-35ed1';
+            
+            // STRICT PATH: /artifacts/{appId}/public/data/failures
+            const failuresRef = firebase.firestore()
+                .collection('artifacts')
+                .doc(appId)
+                .collection('public')
+                .doc('data')
+                .collection('failures');
+
+            // RULE 2: Fetch all simply without complicated conditions, then filter/sort in memory
+            failuresRef.onSnapshot((snapshot) => {
+                const cloudData = [];
+                snapshot.forEach((doc) => {
+                    cloudData.push({ id: doc.id, ...doc.data() });
+                });
+
+                // Memory sort descending by date (Rule 2)
+                cloudData.sort((a, b) => {
+                    const dateA = a.date || a.monthDay || "";
+                    const dateB = b.date || b.monthDay || "";
+                    return dateB.localeCompare(dateA);
+                });
+
+                if (cloudData.length > 0) {
+                    failureDatabase = cloudData;
+                } else {
+                    // Seed initial samples if completely empty
+                    seedInitialFailureSamples(failuresRef);
+                }
+
+                // Render dynamic views instantly
+                renderFailureHistory();
+                populateClassificationOptions();
+                generateCharts();
+                generateAIPredictionCards();
+
+            }, (error) => {
+                console.error("Firestore synchronizer failure: ", error);
+                showToast("실시간 클라우드 로드 실패: " + error.message, "error");
+            });
+        }
+
+        // AUTO SEEDING
+        async function seedInitialFailureSamples(failuresRef) {
+            if (!currentUser) return;
+            showToast("세아씨엠 초기 설비 샘플 로딩 중...", "info");
+            try {
+                const batch = firebase.firestore().batch();
+                const initialSamples = getLocalBackupData();
+
+                initialSamples.forEach((item) => {
+                    const docRef = failuresRef.doc();
+                    batch.set(docRef, {
+                        ...item,
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                });
+
+                await batch.commit();
+                showToast("초기 샘플 데이터베이스 자가 복원 완수!", "success");
+
+            } catch (err) {
+                console.error("Auto seeding failed:", err);
+            }
+        }
+
+        // Standard SeAH CM equipment dataset - Aligned with requested categories
+        function getLocalBackupData() {
+            return [
+                {
+                    line: "CGL",
+                    monthDay: "03월12일",
+                    type: "설비",
+                    date: "2025-03-12",
+                    startTime: "09:30:00",
+                    endTime: "10:15:00",
+                    duration: 45,
+                    avoidable: "불가피",
+                    repeat: "X",
+                    name: "CGL 도금 포트 인덕터 냉각수 트립",
+                    cause: "고주파 유도가열 코일 수냉 라인의 압력 스위치 유량계 오리피스 이물질 고착",
+                    action: "공압 임팩트로 압력 이물 탈거 및 유량 센서 세척 후 수동 가동 복귀",
+                    prevention: "냉각 순환수 정밀 마모 필터 하우징 2중 설치 및 정기 역세척 수립",
+                    categoryMain: "기타",
+                    categorySub: "수냉",
+                    categoryDetail: "이물고착"
+                },
+                {
+                    line: "CRM",
+                    monthDay: "05월14일",
+                    type: "설비",
+                    date: "2025-05-14",
+                    startTime: "14:10:00",
+                    endTime: "16:00:00",
+                    duration: 110,
+                    avoidable: "가피",
+                    repeat: "O",
+                    name: "CRM 냉간압연기 압하 유압 시스템 가스 누출",
+                    cause: "고압 압하용 하이드로릭 실린더 댐퍼 니플 커플링 실 열화로 인한 작동유 미세 리크",
+                    action: "피스톤 탈거 후 고내열 불소 패킹 오링(O-Ring) 전면 교체",
+                    prevention: "하중 변동 피로도 관리대장에 따라 1년 주기 가제 분해 선행 교체 권고",
+                    categoryMain: "미분류",
+                    categorySub: "압하장치",
+                    categoryDetail: "작동유리크"
+                },
+                {
+                    line: "CPL",
+                    monthDay: "12월04일",
+                    type: "설비",
+                    date: "2025-12-04",
+                    startTime: "10:30:00",
+                    endTime: "11:29:00",
+                    duration: 59,
+                    avoidable: "불가피",
+                    repeat: "X",
+                    name: "MAIN PLC CPU 열화 소손",
+                    cause: "전원 유입부의 이상 고주파 역률 변동 노이즈 인입으로 인한 CPU 칩 소손 발생",
+                    action: "PLC CPU 교체 및 백업 프로그램 주입. ENCODER CALIBRATION 수행",
+                    prevention: "CPU 전원 공급부 노이즈 필터 교체 및 열차단 반기 모니터링 수립",
+                    categoryMain: "PLC",
+                    categorySub: "PLC",
+                    categoryDetail: "열화"
+                },
+                {
+                    line: "CGL",
+                    monthDay: "09월26일",
+                    type: "설비",
+                    date: "2024-09-26",
+                    startTime: "01:00:00",
+                    endTime: "02:00:00",
+                    duration: 60,
+                    avoidable: "불가피",
+                    repeat: "X",
+                    name: "FINISH OVEN 내 STRIP HUNTING",
+                    cause: "카트너리 초음파 검출 센서부 쿨링 공기압량 과다 분출로 인한 수신 에러 유발",
+                    action: "센서 압력 변환 필터 수동 하향 조율 및 밸브 미세 조정",
+                    prevention: "에어 조절용 전용 정합 고정 레귤레이터 배치",
+                    categoryMain: "센서",
+                    categorySub: "초음파센서",
+                    categoryDetail: "공기과다"
+                },
+                {
+                    line: "CRM",
+                    monthDay: "10월15일",
+                    type: "설비",
+                    date: "2025-10-15",
+                    startTime: "13:20:00",
+                    endTime: "17:25:00",
+                    duration: 245,
+                    avoidable: "불가피",
+                    repeat: "O",
+                    name: "보호계전기 지락(OCGR) 오트립 현상",
+                    cause: "에멀젼 히터 소자 내부 지락 단선 및 주 MCCB 차단기 열화 유입",
+                    action: "손상 선로 히터 전단 격리 조치 후 전장 차단 장치 긴급 교환",
+                    prevention: "보호계전기 보호 세팅 계측치 조정 (3.0A -> 2.5A 하단 조율)",
+                    categoryMain: "전장품",
+                    categorySub: "차단기",
+                    categoryDetail: "지락"
+                },
+                {
+                    line: "2CCL",
+                    monthDay: "04월03일",
+                    type: "설비",
+                    date: "2025-04-03",
+                    startTime: "14:10:00",
+                    endTime: "17:25:00",
+                    duration: 195,
+                    avoidable: "불가피",
+                    repeat: "X",
+                    name: "C1 CRANE COIL 낙반 사고",
+                    cause: "레버 복귀 기구 불량으로 위치 검출 한계 레버 센서 신호 유입 오동작",
+                    action: "리미트 센서 전면 신품 교체 및 주행 궤적 세밀 테스트 완료",
+                    prevention: "연계 라인 크레인 장치별 정기 시퀀스 기능 검진서 도입",
+                    categoryMain: "센서",
+                    categorySub: "리미트센서",
+                    categoryDetail: "동작불량"
+                },
+                {
+                    line: "CRM",
+                    monthDay: "06월22일",
+                    type: "설비",
+                    date: "2025-06-22",
+                    startTime: "11:00:00",
+                    endTime: "11:45:00",
+                    duration: 45,
+                    avoidable: "가피",
+                    repeat: "X",
+                    name: "CRM 두께 측정 X-Ray 셔터 제어 보드 손상",
+                    cause: "설비 진동 및 냉각 팬 기능 저하로 제어 카드 내 IC 칩 과열 소손",
+                    action: "예비용 제어 회로 기판 교체 및 원격 캘리브레이션 튜닝 작업 진행",
+                    prevention: "셔터 쿨링 에어 호스 라인 고압 불어넣기 클리닝(격월 1회) 및 연간 오버홀 지정",
+                    categoryMain: "X-Ray",
+                    categorySub: "제어보드",
+                    categoryDetail: "과열"
+                },
+                {
+                    line: "1CCL",
+                    monthDay: "08월09일",
+                    type: "설비",
+                    date: "2025-08-09",
+                    startTime: "15:00:00",
+                    endTime: "15:30:00",
+                    duration: 30,
+                    avoidable: "가피",
+                    repeat: "X",
+                    name: "1CCL 코팅 드럼 속도 미스 매치 트립",
+                    cause: "현장 정비 조작 오류로 기어비 레벨 세팅을 오인하여 역방향 오토 조작 수행",
+                    action: "드럼 서브 모터 제어 파라미터 리셋 및 오파라미터 즉각 교정 완료",
+                    prevention: "공정 장비 조작 패널 앞 오입력 방지용 세이프 하드커버 설치 및 휴먼 에러 차단 교육 이행",
+                    categoryMain: "휴먼에러",
+                    categorySub: "조작불량",
+                    categoryDetail: "오입력"
+                }
+            ];
+        }
+
+        // LOAD / INITIALIZE API KEY AND UI SYNC
+        function initAPIKeyFromStorage() {
+            if (GEMINI_API_KEY) {
+                syncGeminiKey(GEMINI_API_KEY, false);
+            } else {
+                updateAPIStatusUI(false);
+            }
+        }
+
+        // SYNC GEMINI API KEY GLOBALLY & STORAGE
+        function syncGeminiKey(val, triggerToast = true) {
+            GEMINI_API_KEY = val.trim();
+            localStorage.setItem('MY_GEMINI_KEY', GEMINI_API_KEY);
+
+            const chatbotInput = document.getElementById('chatbot-api-key-input');
+            if (chatbotInput) chatbotInput.value = GEMINI_API_KEY;
+
+            const modalInput = document.getElementById('config-gemini-key');
+            if (modalInput) modalInput.value = GEMINI_API_KEY;
+
+            updateAPIStatusUI(triggerToast);
+        }
+
+        // SAVE BUTTON HANDLER INSIDE CHATBOT BANNER
+        function saveChatKey() {
+            const val = document.getElementById('chatbot-api-key-input').value;
+            syncGeminiKey(val, true);
+        }
+
+        // CLEAR GEMINI API KEY
+        function clearChatKey() {
+            syncGeminiKey("", false);
+            showToast("Gemini API 키가 제거되었습니다. 로컬 모드로 전환합니다.", "info");
+        }
+
+        // UPDATE DYNAMIC STATUS UI ELEMENTS
+        function updateAPIStatusUI(triggerToast = true) {
+            const bannerUnconnected = document.getElementById('chatbot-api-key-banner');
+            const bannerConnected = document.getElementById('chatbot-api-connected-banner');
+            
+            if (GEMINI_API_KEY) {
+                if (bannerUnconnected) bannerUnconnected.classList.add('hidden');
+                if (bannerConnected) bannerConnected.classList.remove('hidden');
+                
+                if (triggerToast) {
+                    showToast("Gemini AI API 공학 모델 연동 성공!", "success");
+                }
+            } else {
+                if (bannerUnconnected) bannerUnconnected.classList.remove('hidden');
+                if (bannerConnected) bannerConnected.classList.add('hidden');
+            }
+        }
+
+        // UI TOAST MESSAGE HELPER
+        function showToast(message, type = "info") {
+            const toast = document.getElementById('toast');
+            const iconSpan = document.getElementById('toast-icon');
+            const msgSpan = document.getElementById('toast-message');
+
+            msgSpan.innerText = message;
+            
+            if (type === "success") {
+                iconSpan.innerHTML = `<i class="fa-solid fa-circle-check text-accent-emerald text-lg"></i>`;
+            } else if (type === "error") {
+                iconSpan.innerHTML = `<i class="fa-solid fa-circle-xmark text-accent-rose text-lg"></i>`;
+            } else {
+                iconSpan.innerHTML = `<i class="fa-solid fa-circle-info text-accent-blue text-lg"></i>`;
+            }
+
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            
+            setTimeout(() => {
+                toast.style.opacity = "1";
+                toast.style.transform = "translateY(0)";
+            }, 50);
+
+            setTimeout(() => {
+                toast.style.opacity = "0";
+                toast.style.transform = "translateY(2px)";
+                setTimeout(() => {
+                    toast.classList.remove('flex');
+                    toast.classList.add('hidden');
+                }, 300);
+            }, 3000);
+        }
+
+        // NAVIGATION/SPA CONTROLLER (Includes separate routing for Predict and Chatbot)
+        function switchMenu(menuId) {
+            document.querySelectorAll('.menu-view').forEach(view => view.classList.add('hidden'));
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-800', 'text-white', 'border-l-4', 'border-accent-blue');
+                btn.classList.add('text-slate-300');
+            });
+
+            const activeView = document.getElementById(`view-${menuId}`);
+            if (activeView) activeView.classList.remove('hidden');
+
+            const activeNav = document.getElementById(`nav-${menuId}`);
+            if (activeNav) {
+                activeNav.classList.add('bg-slate-800', 'text-white', 'border-l-4');
+                if (menuId === 'history') activeNav.classList.add('border-accent-blue');
+                if (menuId === 'register') activeNav.classList.add('border-accent-purple');
+                if (menuId === 'prediction') activeNav.classList.add('border-accent-rose');
+                if (menuId === 'chatbot') activeNav.classList.add('border-accent-emerald');
+            }
+
+            const titleElement = document.getElementById('current-menu-title');
+            if (menuId === 'history') {
+                titleElement.innerHTML = `<i class="fa-solid fa-magnifying-glass-chart text-accent-blue mr-2"></i> <span>세아씨엠 설비 정밀 고장 대시보드</span>`;
+            } else if (menuId === 'register') {
+                titleElement.innerHTML = `<i class="fa-solid fa-file-excel text-accent-purple mr-2"></i> <span>엑셀 데이터 일괄 정비 및 개별 등록</span>`;
+            } else if (menuId === 'prediction') {
+                titleElement.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-accent-rose mr-2"></i> <span>AI 실시간 예지보전 추천 및 고장 예측 보드</span>`;
+                setTimeout(() => {
+                    generateAIPredictionCards();
+                }, 50);
+            } else if (menuId === 'chatbot') {
+                titleElement.innerHTML = `<i class="fa-solid fa-brain text-accent-emerald mr-2"></i> <span>세아씨엠 설비 공학 정밀 챗봇</span>`;
+            }
+
+            if (menuId === 'history' || menuId === 'register' || menuId === 'prediction') {
+                setTimeout(() => {
+                    generateCharts();
+                }, 100);
+            }
+        }
+
+        // Mobile Sidebar Toggler
+        function toggleMobileSidebar() {
+            const sidebar = document.querySelector('aside');
+            sidebar.classList.toggle('hidden');
+        }
+
+        // RESET TRIGGER
+        async function triggerResetConfirmation() {
+            const confirmAction = await customConfirm("클라우드 데이터베이스의 모든 실적을 샘플 데이터셋으로 복원 및 재시딩할까요?");
+            if (confirmAction) {
+                await resetDataToDefault();
+            }
+        }
+
+        // RESET EXECUTION
+        async function resetDataToDefault() {
+            if (!currentUser) {
+                showToast("인증되지 않아 초기화 작업이 불가능합니다.", "error");
+                return;
+            }
+            showToast("클라우드 정화 및 초기화 진행 중...", "info");
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'index-35ed1';
+            const failuresRef = firebase.firestore()
+                .collection('artifacts')
+                .doc(appId)
+                .collection('public')
+                .doc('data')
+                .collection('failures');
+
+            try {
+                const querySnapshot = await failuresRef.get();
+                const batchDelete = firebase.firestore().batch();
+                querySnapshot.forEach((doc) => {
+                    batchDelete.delete(doc.ref);
+                });
+                await batchDelete.commit();
+
+                // Re-seed backup standard failure logs
+                await seedInitialFailureSamples(failuresRef);
+            } catch (e) {
+                showToast("초기화 작업 에러: " + e.message, "error");
+            }
+        }
+
+        // DYNAMIC CLASSIFICATION OPTIONS
+        function populateClassificationOptions() {
+            const select = document.getElementById('filter-category');
+            
+            // Hardcode standard categories as requested
+            const cleanCats = ["PLC", "모터", "X-Ray", "전장품", "미분류", "휴먼에러", "센서", "기타"];
+            
+            select.innerHTML = '<option value="ALL">전체 대분류</option>';
+            cleanCats.forEach(cat => {
+                const opt = document.createElement('option');
+                opt.value = cat;
+                opt.innerText = cat;
+                select.appendChild(opt);
+            });
+        }
+
+        // Handle Year Dropdown Select Change
+        function handleYearSelectChange() {
+            renderFailureHistory();
+            generateCharts();
+            showToast("설정 연도에 맞춰 모든 실적이 리빌딩되었습니다.", "success");
+        }
+
+        // RENDER TABLES & KPI METRICS (Linked with Dynamic Selected Year)
+        function renderFailureHistory(filteredData = null) {
+            const selectedYear = document.getElementById('kpi-year-select').value;
+            
+            // Step 1: Filter database by Year if applicable
+            let dataset = failureDatabase;
+            if (selectedYear !== 'ALL') {
+                dataset = failureDatabase.filter(item => {
+                    const yr = item.date ? item.date.substring(0, 4) : "";
+                    return yr === selectedYear;
+                });
+            }
+
+            // If manual filter is also active, apply it on top
+            if (filteredData) {
+                dataset = filteredData;
+            }
+
+            const tableBody = document.getElementById('history-table-body');
+            const noResults = document.getElementById('no-results-view');
+            const resultsCount = document.getElementById('results-count');
+
+            const totalCount = dataset.length;
+            const totalTime = dataset.reduce((sum, item) => sum + (parseInt(item.duration) || 0), 0);
+            const repeatCount = dataset.filter(item => item.repeat === 'O' || item.repeat === '예').length;
+            const avoidableCount = dataset.filter(item => item.avoidable === '가피').length;
+
+            const repeatRate = totalCount ? Math.round((repeatCount / totalCount) * 100) : 0;
+            const avoidableRate = totalCount ? Math.round((avoidableCount / totalCount) * 100) : 0;
+
+            // Render interactive Year indicator alongside count
+            document.getElementById('stat-total-count').innerText = `${totalCount}건`;
+            document.getElementById('stat-total-time').innerText = `${totalTime.toLocaleString()}분`;
+            document.getElementById('stat-repeat-rate').innerText = `${repeatRate}%`;
+            document.getElementById('stat-avoidable-rate').innerText = `${avoidableRate}%`;
+            
+            document.getElementById('header-data-count').innerText = failureDatabase.length;
+
+            tableBody.innerHTML = "";
+            resultsCount.innerText = `검색 결과: ${totalCount}건`;
+
+            if (totalCount === 0) {
+                noResults.classList.remove('hidden');
+                return;
+            } else {
+                noResults.classList.add('hidden');
+            }
+
+            dataset.forEach((item) => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 border-b border-slate-150 cursor-pointer transition-colors";
+                tr.onclick = () => openDetailModal(item);
+
+                let badgeColor = "bg-slate-500";
+                if (item.line === 'CPL') badgeColor = "bg-sky-600";
+                else if (item.line === 'CRM') badgeColor = "bg-indigo-600";
+                else if (item.line === 'CGL') badgeColor = "bg-amber-600";
+                else if (item.line === '1CCL' || item.line === '2CCL' || item.line === '3CCL') badgeColor = "bg-emerald-600";
+                else badgeColor = "bg-teal-600";
+
+                const repeatLabel = (item.repeat === 'O' || item.repeat === '예')
+                    ? `<span class="text-rose-500 font-bold"><i class="fa-solid fa-arrows-spin"></i> 예</span>` 
+                    : `<span class="text-slate-400">아니오</span>`;
+
+                tr.innerHTML = `
+                    <td class="py-3 px-6 text-center">
+                        <span class="${badgeColor} text-white font-extrabold px-2.5 py-1 rounded-full text-[10px] shadow-sm">${item.line}</span>
+                    </td>
+                    <td class="py-3 px-4 text-slate-500 whitespace-nowrap font-medium">${item.monthDay || item.date}</td>
+                    <td class="py-3 px-6 font-bold text-slate-800">${item.name}</td>
+                    <td class="py-3 px-6 text-slate-500 max-w-xs truncate">${item.cause}</td>
+                    <td class="py-3 px-4 text-center font-black text-slate-800">${item.duration}분</td>
+                    <td class="py-3 px-4 text-center"><span class="bg-slate-100 text-slate-600 px-2 py-1 rounded text-[10px] font-bold">${item.categoryMain || '-'}</span></td>
+                    <td class="py-3 px-4 text-center">${repeatLabel}</td>
+                    <td class="py-3 px-6 text-center">
+                        <button class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold p-1.5 rounded-lg border border-slate-200 transition-all">
+                            <i class="fa-regular fa-folder-open text-sm"></i>
+                        </button>
+                    </td>
+                `;
+                tableBody.appendChild(tr);
+            });
+        }
+
+        // FILTER LOGIC
+        function applyFilters() {
+            const filterLine = document.getElementById('filter-line').value;
+            const filterCat = document.getElementById('filter-category').value;
+            const searchVal = document.getElementById('filter-search').value.toLowerCase().trim();
+
+            const filtered = failureDatabase.filter(item => {
+                const matchesLine = (filterLine === 'ALL' || item.line === filterLine);
+                const matchesCat = (filterCat === 'ALL' || item.categoryMain === filterCat);
+                const rawConcat = `${item.name} ${item.cause} ${item.action} ${item.prevention} ${item.categoryMain} ${item.line}`.toLowerCase();
+                const matchesSearch = (!searchVal || rawConcat.includes(searchVal));
+
+                return matchesLine && matchesCat && matchesSearch;
+            });
+
+            // Pass this filtered dataset directly
+            renderFailureHistory(filtered);
+        }
+
+        // EXCEL SHEET DATA UPLOADING AND PARSING ENGINE (Replaces CSV)
+        function handleExcelFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            processExcel(file);
+        }
+
+        // INTELLIGENT EXCEL PARSER WITH HEADER SCANNING FOR ROBUST ADAPTABILITY
+        function processExcel(file) {
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                const data = new Uint8Array(e.target.result);
+                try {
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet, {header: 1}); // Read as 2D Array
+
+                    if (jsonData.length < 2) {
+                        showToast("유효한 정비 기록 행이 없는 엑셀 규격입니다.", "error");
+                        return;
+                    }
+
+                    // Dynamically scan first 10 rows to locate header row and key columns
+                    let headerRowIndex = -1;
+                    let colMap = {
+                        line: -1,
+                        monthDay: -1,
+                        date: -1,
+                        duration: -1,
+                        name: -1,
+                        cause: -1,
+                        action: -1,
+                        prevention: -1,
+                        categoryMain: -1,
+                        avoidable: -1,
+                        repeat: -1
+                    };
+
+                    for (let r = 0; r < Math.min(jsonData.length, 10); r++) {
+                        const row = jsonData[r];
+                        if (!row) continue;
+                        let hasLine = false;
+                        let hasName = false;
+                        row.forEach((cell, cIdx) => {
+                            const cellStr = String(cell).replace(/\s+/g, '');
+                            if (cellStr.includes('라인')) { hasLine = true; colMap.line = cIdx; }
+                            if (cellStr.includes('발생월일')) colMap.monthDay = cIdx;
+                            if (cellStr.includes('발생일자')) colMap.date = cIdx;
+                            if (cellStr.includes('고장시간')) colMap.duration = cIdx;
+                            if (cellStr.includes('고장명')) { hasName = true; colMap.name = cIdx; }
+                            if (cellStr.includes('원인')) colMap.cause = cIdx;
+                            if (cellStr.includes('조치')) colMap.action = cIdx;
+                            if (cellStr.includes('대책')) colMap.prevention = cIdx;
+                            if (cellStr.includes('대분류')) colMap.categoryMain = cIdx;
+                            if (cellStr.includes('가피')) colMap.avoidable = cIdx;
+                            if (cellStr.includes('반복')) colMap.repeat = cIdx;
+                        });
+
+                        if (hasLine && hasName) {
+                            headerRowIndex = r;
+                            break;
+                        }
+                    }
+
+                    // Fail-safe fallbacks if dynamic scanner did not map successfully
+                    if (headerRowIndex === -1) {
+                        colMap = {
+                            line: 0,
+                            monthDay: 1,
+                            date: 3,
+                            duration: 8,
+                            avoidable: 10,
+                            repeat: 11,
+                            name: 12,
+                            cause: 13,
+                            action: 14,
+                            prevention: 15,
+                            categoryMain: 18
+                        };
+                        headerRowIndex = 2; // Default header index in standard SeAH files
+                    }
+
+                    let newItems = [];
+                    for (let r = headerRowIndex + 1; r < jsonData.length; r++) {
+                        const row = jsonData[r];
+                        if (!row || row.length === 0) continue;
+
+                        const lineRawVal = colMap.line !== -1 && row[colMap.line] ? String(row[colMap.line]).trim() : "";
+                        if (!lineRawVal || lineRawVal === "라인" || lineRawVal.includes("고장분석 상세")) continue;
+
+                        let cleanLine = lineRawVal.toUpperCase();
+                        const lineOptions = ["CPL", "CRM", "CGL", "1CCL", "2CCL", "3CCL", "ARP", "SSCL"];
+                        let matchedLine = lineOptions.find(opt => cleanLine.includes(opt));
+                        cleanLine = matchedLine ? matchedLine : "기타";
+
+                        const monthDayVal = colMap.monthDay !== -1 && row[colMap.monthDay] ? String(row[colMap.monthDay]).trim() : "";
+                        const rawDate = colMap.date !== -1 && row[colMap.date] ? String(row[colMap.date]).trim() : "";
+                        
+                        let formattedDate = "2025-01-01"; 
+                        if (rawDate) {
+                            if (rawDate.includes("-")) {
+                                formattedDate = rawDate;
+                            } else if (rawDate.length === 8 && !isNaN(rawDate)) {
+                                formattedDate = `${rawDate.substring(0,4)}-${rawDate.substring(4,6)}-${rawDate.substring(6,8)}`;
+                            } else if (rawDate.includes("월") && rawDate.includes("일")) {
+                                const matched = rawDate.match(/(\d+)월\s*(\d+)일/);
+                                if (matched) {
+                                    const m = String(matched[1]).padStart(2, '0');
+                                    const d = String(matched[2]).padStart(2, '0');
+                                    formattedDate = `2025-${m}-${d}`;
+                                }
+                            } else {
+                                const serial = parseFloat(rawDate);
+                                if (!isNaN(serial) && serial > 30000) {
+                                    const parsedDate = new Date((serial - 25569) * 86400 * 1000);
+                                    formattedDate = parsedDate.toISOString().split('T')[0];
+                                }
+                            }
+                        } else if (monthDayVal && monthDayVal.includes("월") && monthDayVal.includes("일")) {
+                            const matched = monthDayVal.match(/(\d+)월\s*(\d+)일/);
+                            if (matched) {
+                                const m = String(matched[1]).padStart(2, '0');
+                                const d = String(matched[2]).padStart(2, '0');
+                                formattedDate = `2025-${m}-${d}`;
+                            }
+                        }
+
+                        const nameVal = colMap.name !== -1 && row[colMap.name] ? String(row[colMap.name]).trim() : "설비 고장 건";
+                        const causeVal = colMap.cause !== -1 && row[colMap.cause] ? String(row[colMap.cause]).trim() : "상세 원인 규명 중";
+                        const durationVal = colMap.duration !== -1 && row[colMap.duration] ? parseInt(row[colMap.duration]) || 15 : 15;
+                        
+                        // Strict category validation & sanitization matching SeAH standards
+                        let catMain = colMap.categoryMain !== -1 && row[colMap.categoryMain] ? String(row[colMap.categoryMain]).trim() : "미분류";
+                        const validCats = ["PLC", "모터", "X-Ray", "전장품", "미분류", "휴먼에러", "센서", "기타"];
+                        let matchedCat = validCats.find(c => catMain.toLowerCase().includes(c.toLowerCase()));
+                        if (!matchedCat) {
+                            if (catMain.includes("드라이브") || catMain.includes("인버터")) matchedCat = "전장품";
+                            else if (catMain.includes("베어링") || catMain.includes("롤러") || catMain.includes("모터")) matchedCat = "모터";
+                            else if (catMain.includes("작업") || catMain.includes("조작")) matchedCat = "휴먼에러";
+                            else matchedCat = "기타";
+                        }
+                        catMain = matchedCat;
+
+                        const avoidableVal = colMap.avoidable !== -1 && row[colMap.avoidable] ? String(row[colMap.avoidable]).trim() : "불가피";
+                        const repeatVal = colMap.repeat !== -1 && row[colMap.repeat] ? String(row[colMap.repeat]).trim() : "X";
+                        const actionVal = colMap.action !== -1 && row[colMap.action] ? String(row[colMap.action]).trim() : "정비 완료 및 가동 복귀";
+                        const preventionVal = colMap.prevention !== -1 && row[colMap.prevention] ? String(row[colMap.prevention]).trim() : "예방 정비 점검 수립";
+
+                        newItems.push({
+                            line: cleanLine,
+                            monthDay: monthDayVal ? monthDayVal : `${formattedDate.split('-')[1]}월${formattedDate.split('-')[2]}일`,
+                            type: "설비",
+                            date: formattedDate,
+                            startTime: "00:00:00",
+                            endTime: "00:00:00",
+                            duration: durationVal,
+                            avoidable: avoidableVal,
+                            repeat: repeatVal,
+                            name: nameVal,
+                            cause: causeVal,
+                            action: actionVal,
+                            prevention: preventionVal,
+                            categoryMain: catMain,
+                            categorySub: "EXCEL",
+                            categoryDetail: "대량등록"
+                        });
+                    }
+
+                    if (newItems.length > 0) {
+                        await saveImportedFailuresToFirestore(newItems);
+                    } else {
+                        showToast("파싱 가능한 유효한 데이터 행이 존재하지 않습니다.", "error");
+                    }
+
+                } catch (err) {
+                    console.error("Excel Parsing Core Error: ", err);
+                    showToast("표준 엑셀 정밀 해석 파싱 중 오류가 발생했습니다.", "error");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // GENERATE SEAH CM STANDARD EXCEL REGISTRATION TEMPLATE NATIVELY (Matching User's Original 21 Columns Spec)
+        function downloadExcelTemplate() {
+            try {
+                // Mimic the exact 21 Columns Header Schema from uploaded XLSX file
+                const headers = [
+                    ["라인", "발생월일", "구분", "발생일자", "시작시간", "종료시간", "시작시간_실제", "종료시간_실제", "고장시간\n(분)", "발생\n유형", "가피\n여부", "반복\n여부", "고장명", "원인", "조치", "대책", "비고", "공란", "대분류", "중분류", "소분류"]
+                ];
+                
+                const sampleRows = [
+                    ["CRM", "5월14일", "전기", "2025-05-14", "14:10:00", "16:00:00", "14:10:00", "16:00:00", 110, "유압누유", "가피", "O", "CRM 냉간압연기 압하 유압 시스템 가스 누출", "고압 작동유 커플링 실 열화로 인한 미세 릭 발생", "피스톤 탈거 후 고내열 불소 패킹 오링 교체", "1년 주기 강제 분해 선행 정비 권고 수립", "", "", "미분류", "압하장치", "작동유리크"],
+                    ["CGL", "3월12일", "전기", "2025-03-12", "09:30:00", "10:15:00", "09:30:00", "10:15:00", 45, "수냉계통", "불가피", "X", "CGL 도금 포트 인덕터 냉각수 트립", "수냉 라인 압력 스위치 내 이물질 고착 유량 부족", "압력 센서 및 배관 내부 수동 세척 완료", "수냉 배관 전단 정밀 필터 망 하우징 이중화 설치", "", "", "기타", "도금포트", "이물고착"],
+                    ["CPL", "12월4일", "전기", "2025-12-04", "10:30:00", "11:29:00", "10:30:00", "11:29:00", 59, "전장품열화", "불가피", "X", "MAIN PLC CPU 열화 소손", "CPU 내부 연산 소자 경년 열화로 인한 전원 단락", "PLC CPU 전면 신품 교체 및 백업 로직 주입", "PLC 제어 랙 단독 접지선 보강 및 배기 서큘레이터 신설", "", "", "PLC", "CPU", "열화"]
+                ];
+
+                const worksheet = XLSX.utils.aoa_to_sheet(headers.concat(sampleRows));
+                const workbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(workbook, worksheet, "세아씨엠_정형등록양식");
+                
+                XLSX.writeFile(workbook, "세아씨엠_설비고장_업로드양식(오리지널).xlsx");
+                showToast("세아씨엠 표준 21열 엑셀 다운로드 성공!", "success");
+            } catch (err) {
+                console.error("Template Builder Failure:", err);
+                showToast("엑셀 파일 양식 다운로드 실패", "error");
+            }
+        }
+
+        // FIREBASE FIRESORE SAVE COMPONENT
+        async function saveImportedFailuresToFirestore(newItems) {
+            if (!currentUser) {
+                failureDatabase = failureDatabase.concat(newItems);
+                renderFailureHistory();
+                populateClassificationOptions();
+                generateCharts();
+                generateAIPredictionCards();
+                showToast("클라우드 미연동 상태: 로컬 세션 캐시에 병합되었습니다.", "success");
+                return;
+            }
+
+            showToast(`클라우드 동기화 가동: ${newItems.length}건 엑셀 배치 업로드 중...`, "info");
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'index-35ed1';
+            const failuresRef = firebase.firestore()
+                .collection('artifacts')
+                .doc(appId)
+                .collection('public')
+                .doc('data')
+                .collection('failures');
+
+            try {
+                const CHUNK_SIZE = 400; // Batch limitation control
+                for (let i = 0; i < newItems.length; i += CHUNK_SIZE) {
+                    const chunk = newItems.slice(i, i + CHUNK_SIZE);
+                    const batch = firebase.firestore().batch();
+                    
+                    chunk.forEach((item) => {
+                        const docRef = failuresRef.doc();
+                        batch.set(docRef, {
+                            ...item,
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                    });
+                    
+                    await batch.commit();
+                }
+                showToast(`성공! 총 ${newItems.length}건의 세아씨엠 고장 기록이 통합 연동되었습니다.`, "success");
+                document.getElementById('csv-upload-result').classList.remove('hidden');
+                document.getElementById('csv-upload-text').innerText = `총 ${newItems.length}건의 고장 데이터 업로드 및 실시간 실적 연동 완료!`;
+            } catch (err) {
+                console.error("Bulk upload failure", err);
+                showToast("데이터베이스 엑셀 통합 중 충돌 발생: " + err.message, "error");
+            }
+        }
+
+        // INDIVIDUAL SUBMISSION HANDLER
+        async function handleFormSubmit(event) {
+            event.preventDefault();
+
+            const dateVal = document.getElementById('form-date').value;
+            const lineVal = document.getElementById('form-line').value;
+            const nameVal = document.getElementById('form-name').value.trim();
+            const causeVal = document.getElementById('form-cause').value.trim();
+            const actionVal = document.getElementById('form-action').value.trim();
+            const prevVal = document.getElementById('form-prevention').value.trim();
+            const durationVal = parseInt(document.getElementById('form-duration').value) || 0;
+            const avoidableVal = document.getElementById('form-avoidable').value;
+            const repeatVal = document.getElementById('form-repeat').value;
+            const mainCatVal = document.getElementById('form-category-main').value;
+
+            const splitted = dateVal.split('-');
+            const month = parseInt(splitted[1]) || 1;
+            const day = parseInt(splitted[2]) || 1;
+
+            const newFailure = {
+                line: lineVal,
+                monthDay: `${month}월${day}일`,
+                type: "설비",
+                date: dateVal,
+                startTime: document.getElementById('form-start-time').value + ":00",
+                endTime: document.getElementById('form-end-time').value + ":00",
+                duration: durationVal,
+                avoidable: avoidableVal,
+                repeat: repeatVal,
+                name: nameVal,
+                cause: causeVal,
+                action: actionVal,
+                prevention: prevVal,
+                categoryMain: mainCatVal,
+                categorySub: "수동",
+                categoryDetail: "수동등록"
+            };
+
+            // Rule 3 Guard
+            if (!currentUser) {
+                showToast("로컬 메모리에 우선 저장합니다.", "info");
+                failureDatabase.unshift(newFailure);
+                renderFailureHistory();
+                populateClassificationOptions();
+                generateCharts();
+                generateAIPredictionCards();
+                switchMenu('history');
+                return;
+            }
+
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'index-35ed1';
+            const failuresRef = firebase.firestore()
+                .collection('artifacts')
+                .doc(appId)
+                .collection('public')
+                .doc('data')
+                .collection('failures');
+
+            try {
+                showToast("데이터 전송 중...", "info");
+                await failuresRef.add({
+                    ...newFailure,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                showToast("정비 데이터 업로드 성공!", "success");
+                document.getElementById('failure-form').reset();
+                switchMenu('history');
+            } catch (err) {
+                console.error("Firestore write failure", err);
+                showToast("클라우드 연동 실패: " + err.message, "error");
+            }
+        }
+
+        // STATISTICAL CHARTS (Responsive to interactive year and 10-Year Trend analysis)
+        function generateCharts() {
+            const lineCtx = document.getElementById('chart-by-line');
+            const yearCtx = document.getElementById('chart-by-year');
+            if (!lineCtx || !yearCtx) return;
+
+            const selectedYear = document.getElementById('kpi-year-select').value;
+            
+            // Adjust Line Chart header text dynamically
+            const lineTitle = document.getElementById('chart-line-title');
+            if (lineTitle) {
+                lineTitle.innerHTML = `<i class="fa-solid fa-chart-bar mr-1.5 text-accent-purple"></i>설비 라인별 고장 정지 시간 (${selectedYear === 'ALL' ? '전체 연도' : selectedYear + '년'}) (분)`;
+            }
+
+            // Step 1: Filter database for Line Chart based on Selected Year
+            let lineFilteredData = failureDatabase;
+            if (selectedYear !== 'ALL') {
+                lineFilteredData = failureDatabase.filter(item => {
+                    const yr = item.date ? item.date.substring(0, 4) : "";
+                    return yr === selectedYear;
+                });
+            }
+
+            const lineSummary = {};
+            lineFilteredData.forEach(item => {
+                lineSummary[item.line] = (lineSummary[item.line] || 0) + (parseInt(item.duration) || 0);
+            });
+            const lineLabels = Object.keys(lineSummary);
+            const lineData = Object.values(lineSummary);
+
+            if (chartLineInstance) chartLineInstance.destroy();
+            chartLineInstance = new Chart(lineCtx, {
+                type: 'bar',
+                data: {
+                    labels: lineLabels.length ? lineLabels : ['CPL', 'CRM', 'CGL', 'CCL'],
+                    datasets: [{
+                        label: '누적 정지 시간 (분)',
+                        data: lineData.length ? lineData : [0, 0, 0, 0],
+                        backgroundColor: [
+                            'rgba(2, 132, 199, 0.75)',
+                            'rgba(109, 40, 217, 0.75)',
+                            'rgba(5, 150, 105, 0.75)',
+                            'rgba(217, 119, 6, 0.75)',
+                            'rgba(225, 29, 72, 0.75)'
+                        ],
+                        borderColor: [
+                            '#0284c7', '#6d28d9', '#059669', '#d97706', '#e11d48'
+                        ],
+                        borderWidth: 1.5,
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            grid: { color: 'rgba(226, 232, 240, 0.6)' },
+                            ticks: { font: { size: 10, family: 'Noto Sans KR' } }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { size: 10, family: 'Noto Sans KR', weight: 'bold' } }
+                        }
+                    }
+                }
+            });
+
+            // Step 2: 10-Year Failure Trend Bar Chart (2017년 ~ 2026년)
+            const targetYears = ["2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"];
+            const yearSummary = { "2017": 0, "2018": 0, "2019": 0, "2020": 0, "2021": 0, "2022": 0, "2023": 0, "2024": 0, "2025": 0, "2026": 0 };
+            
+            failureDatabase.forEach(item => {
+                const yr = item.date ? item.date.substring(0, 4) : "";
+                if (yearSummary.hasOwnProperty(yr)) {
+                    yearSummary[yr]++;
+                }
+            });
+
+            const yearLabels = targetYears.map(yr => `${yr}년`);
+            const yearData = targetYears.map(yr => yearSummary[yr]);
+
+            if (chartYearInstance) chartYearInstance.destroy();
+            chartYearInstance = new Chart(yearCtx, {
+                type: 'bar',
+                data: {
+                    labels: yearLabels,
+                    datasets: [{
+                        label: '연도별 고장 발생 건수',
+                        data: yearData,
+                        backgroundColor: targetYears.map(yr => yr === "2025" ? 'rgba(2, 132, 199, 0.8)' : 'rgba(148, 163, 184, 0.5)'),
+                        borderColor: targetYears.map(yr => yr === "2025" ? '#0284c7' : '#94a3b8'),
+                        borderWidth: 1.5,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            grid: { color: 'rgba(226, 232, 240, 0.6)' },
+                            ticks: { 
+                                stepSize: 1,
+                                font: { size: 10, family: 'Noto Sans KR' } 
+                            }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { size: 10, family: 'Noto Sans KR', weight: 'bold' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // TABS SWITCHER FOR AI PREDICTIVE RISK BOARD
+        function filterPredictionLine(lineId) {
+            currentPredLine = lineId;
+            document.querySelectorAll('.pred-tab-btn').forEach(btn => {
+                btn.classList.remove('bg-steel-800', 'text-white', 'shadow-sm');
+                btn.classList.add('text-slate-500', 'bg-slate-100', 'hover:bg-slate-200');
+            });
+
+            const activeTab = document.getElementById(`tab-pred-${lineId}`);
+            if (activeTab) {
+                activeTab.classList.remove('text-slate-500', 'bg-slate-100', 'hover:bg-slate-200');
+                activeTab.classList.add('bg-steel-800', 'text-white', 'shadow-sm');
+            }
+
+            generateAIPredictionCards();
+        }
+
+        // INTELLIGENT REAL-TIME PREDICTIVE ALERTS ANALYZED MATHEMATICALLY FROM failureDatabase
+        function generateAIPredictionCards() {
+            const container = document.getElementById('ai-alert-board-container');
+            if (!container) return;
+            container.innerHTML = "";
+
+            if (failureDatabase.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-2 p-12 text-center text-slate-400">
+                        <i class="fa-solid fa-folder-open text-3xl mb-2"></i>
+                        <p class="text-xs font-bold">분석할 고장 데이터가 부족합니다. 먼저 데이터를 등록하거나 엑셀 파일을 업로드해주세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Step 1: Group failure database by (Line, Category) to construct dynamic MTBF & occurrences
+            const analysisMap = {};
+            failureDatabase.forEach(item => {
+                const line = item.line || '기타';
+                const cat = item.categoryMain || '미분류';
+                const key = `${line}_${cat}`;
+
+                if (!analysisMap[key]) {
+                    analysisMap[key] = {
+                        line: line,
+                        category: cat,
+                        count: 0,
+                        totalDuration: 0,
+                        repeats: 0,
+                        avoidables: 0,
+                        dates: [],
+                        sampleNames: []
+                    };
+                }
+
+                const record = analysisMap[key];
+                record.count++;
+                record.totalDuration += (parseInt(item.duration) || 0);
+                if (item.repeat === 'O' || item.repeat === '예') record.repeats++;
+                if (item.avoidable === '가피') record.avoidables++;
+                if (item.date) record.dates.push(new Date(item.date));
+                if (item.name && !record.sampleNames.includes(item.name)) {
+                    record.sampleNames.push(item.name);
+                }
+            });
+
+            // Step 2: Convert grouped map to enriched statistical analysis array
+            const enrichedAnalysis = Object.values(analysisMap).map(record => {
+                record.repeatRate = Math.round((record.repeats / record.count) * 100);
+                record.avoidableRate = Math.round((record.avoidables / record.count) * 100);
+                
+                // Calculate average cycle (MTBF - Mean Time Between Failures)
+                record.dates.sort((a, b) => a - b);
+                let intervalDays = null;
+                if (record.dates.length > 1) {
+                    let totalDiff = 0;
+                    for (let i = 1; i < record.dates.length; i++) {
+                        totalDiff += (record.dates[i] - record.dates[i-1]) / (1000 * 60 * 60 * 24);
+                    }
+                    intervalDays = Math.round(totalDiff / (record.dates.length - 1));
+                }
+
+                // Determine last occurrence date string
+                let lastDateStr = "-";
+                if (record.dates.length > 0) {
+                    const lastDate = record.dates[record.dates.length - 1];
+                    lastDateStr = `${lastDate.getFullYear()}-${String(lastDate.getMonth() + 1).padStart(2, '0')}-${String(lastDate.getDate()).padStart(2, '0')}`;
+                }
+
+                // Determine risk level based on actual math parameters
+                let level = "정상";
+                let badgeColor = "bg-emerald-100 text-emerald-700 border-emerald-200";
+                
+                if (record.count >= 2 && (record.totalDuration >= 120 || record.repeatRate >= 50)) {
+                    level = "위험";
+                    badgeColor = "bg-rose-100 text-rose-700 border-rose-200 animate-pulse";
+                } else if (record.count >= 1 && (record.totalDuration >= 40 || record.avoidableRate >= 40)) {
+                    level = "주의";
+                    badgeColor = "bg-amber-100 text-amber-700 border-amber-200";
+                }
+
+                return {
+                    ...record,
+                    level: level,
+                    badgeColor: badgeColor,
+                    intervalDays: intervalDays,
+                    lastDateStr: lastDateStr
+                };
+            });
+
+            // Step 3: Filter based on selected prediction Line Tab
+            let filteredAlerts = enrichedAnalysis;
+            if (currentPredLine !== 'ALL') {
+                if (currentPredLine === 'OTHERS') {
+                    filteredAlerts = enrichedAnalysis.filter(alert => !['CPL', 'CRM', 'CGL', 'CCL'].includes(alert.line));
+                } else {
+                    filteredAlerts = enrichedAnalysis.filter(alert => alert.line === currentPredLine);
+                }
+            }
+
+            // Sort: Danger first, then Warning, then Normal. Within that, higher count first.
+            filteredAlerts.sort((a, b) => {
+                const riskWeight = { "위험": 3, "주의": 2, "정상": 1 };
+                if (riskWeight[b.level] !== riskWeight[a.level]) {
+                    return riskWeight[b.level] - riskWeight[a.level];
+                }
+                return b.count - a.count;
+            });
+
+            // Step 4: Render dynamic statistical alert cards
+            if (filteredAlerts.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-2 p-12 text-center text-slate-400">
+                        <i class="fa-solid fa-circle-check text-3xl text-emerald-500 mb-2"></i>
+                        <p class="text-xs font-bold">해당 공정 라인에 통계적 위험 요인이 발견되지 않았습니다.</p>
+                        <p class="text-[10px] text-slate-400 mt-1">업로드된 이력 기준 고장 빈도가 매우 낮으며 설비가 대단히 안정적인 상태입니다.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            filteredAlerts.forEach(alert => {
+                const card = document.createElement('div');
+                card.className = "p-5 rounded-3xl border bg-slate-50 space-y-3 text-xs transition-all hover:bg-slate-100/50 shadow-sm border-slate-150 flex flex-col justify-between";
+                
+                let description = "";
+                let actionText = "";
+
+                const sampleNamesStr = alert.sampleNames.slice(0, 2).join(', ') + (alert.sampleNames.length > 2 ? ' 등' : '');
+
+                if (alert.level === "위험") {
+                    description = `
+                        <span class="font-extrabold text-slate-800">${alert.line} 라인 [${alert.category}]</span> 공정에서 치명적인 다발성 고장 패턴이 도출되었습니다. 
+                        과거 동종 유형 고장이 <strong class="text-rose-600 font-extrabold">총 ${alert.count}회</strong> 발생하였으며, 
+                        누적 비가동 다운타임은 무려 <strong class="text-rose-600 font-extrabold">${alert.totalDuration}분</strong>에 육박합니다. 
+                        ${alert.intervalDays ? `통계적 평균 재발 주기(MTBF)는 약 <strong>${alert.intervalDays}일</strong>로 계산되었으며, ` : ''} 
+                        마지막 발생일은 <strong class="text-slate-700">${alert.lastDateStr}</strong>입니다. 
+                        반복성 빈도 비율이 <strong>${alert.repeatRate}%</strong>에 달하므로 조속한 예방 정비 개입이 강력히 요구됩니다.
+                    `;
+                    actionText = `설비 진동 분광 스캔 정밀 실측, 전원 계통 역률 필터 점검 및 열화된 소모성 부품 즉시 교환`;
+                } else if (alert.level === "주의") {
+                    description = `
+                        <span class="font-extrabold text-slate-800">${alert.line} 라인 [${alert.category}]</span> 세그먼트에서 산발적인 정지 이상 징후가 이력 추적되었습니다. 
+                        총 발생 횟수는 <strong class="text-amber-600 font-extrabold">${alert.count}회</strong>이며, 이로 인한 가동 손실 시간은 <strong class="text-amber-600 font-extrabold">${alert.totalDuration}분</strong>입니다. 
+                        인적 실수 또는 관리 부실 비중이 <strong>${alert.avoidableRate}%</strong>에 이르거나, 이물질 고착 등의 단기 열화 징후가 빈발하고 있어 집중 점검이 요망됩니다. 
+                        최종 정비 확인 시점은 <strong class="text-slate-700">${alert.lastDateStr}</strong>입니다.
+                    `;
+                    actionText = `장치 조작 절차서 세이프 가드 표준화 교육 실시, 공압/수압 실린더 솔레노이드 작동 간극 핀 세정 및 윤활유 보강`;
+                } else {
+                    description = `
+                        <span class="font-extrabold text-slate-800">${alert.line} 라인 [${alert.category}]</span> 공정은 현재 통계적으로 안전하고 쾌적한 수준을 유지하고 있습니다. 
+                        누적 발생 건수 <strong>${alert.count}건</strong>, 누적 정지 시간 <strong>${alert.totalDuration}분</strong>으로, 이력 데이터 기준 재발 위험 가동 손실률이 매우 희박한 1등급 고신뢰성 구역입니다.
+                    `;
+                    actionText = `정기 순회 정비 스케줄 준수 및 센서 먼지 유입 예방 불어내기 등 일상적인 정비 가이드 유지`;
+                }
+
+                card.innerHTML = `
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-1.5">
+                                <span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-black text-[9px]">${alert.line}</span>
+                                <h4 class="font-extrabold text-slate-800 leading-tight">${alert.category} 정밀 분석</h4>
+                            </div>
+                            <span class="text-[9px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${alert.badgeColor}">${alert.level}</span>
+                        </div>
+                        <p class="text-slate-600 leading-relaxed text-[11px]">${description}</p>
+                        <p class="text-[10px] text-slate-400 italic">연계 정비명: ${sampleNamesStr}</p>
+                    </div>
+                    <div class="pt-2 flex items-start space-x-1.5 text-[10px] text-accent-blue font-bold border-t border-slate-100 mt-2">
+                        <i class="fa-solid fa-circle-check mt-0.5"></i>
+                        <span>AI 권고 정비: ${actionText}</span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // REAL GEMINI API CALL + RETRY WITH EXPONENTIAL BACKOFF
+        async function fetchGeminiAPI(systemPrompt, userQuery) {
+            const apiKey = GEMINI_API_KEY;
+            
+            // Preview 샌드박스 안정 모델 가동을 위해 gemini-2.5-flash-preview-09-2025로 최적화 매핑 수행
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: userQuery }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            let delay = 1000;
+            for (let attempt = 1; attempt <= 5; attempt++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        const result = await response.json();
+                        return result.candidates?.[0]?.content?.parts?.[0]?.text || "답변을 가져오는 중 오류가 발생했습니다.";
+                    }
+                } catch (error) {
+                    // Failures internally handled
+                }
+
+                if (attempt < 5) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; 
+                }
+            }
+            throw new Error("세아씨엠 API 클라우드 응답 실패: API 키 등록 상태를 확인해 주세요.");
+        }
+
+        // INTELLIGENT MARKDOWN/RTE PARSER FOR CHAT VIEW
+        function parseToHTML(text) {
+            let html = text.replace(/\r?\n/g, '<br>');
+            html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="text-slate-900 font-bold">$1</strong>');
+            html = html.replace(/(?:^|<br>)\s*[-*]\s+(.*?)(?=<br>|$)/g, '<li class="ml-4 list-disc text-slate-700 my-1">$1</li>');
+            html = html.replace(/```(.*?)```/gs, '<pre class="bg-slate-850 text-emerald-400 p-3 rounded-xl font-mono text-[10px] my-2 overflow-x-auto">$1</pre>');
+            html = html.replace(/`(.*?)`/g, '<code class="bg-slate-200 px-1 py-0.5 rounded font-mono text-[11px] text-blue-700">$1</code>');
+            return html;
+        }
+
+        // CHATBOT MESSAGE DISPATCHER (Equpped with deep SeAH CM Multi-Equipment Knowledge)
+        async function sendChatMessage() {
+            const chatInput = document.getElementById('chat-input');
+            const chatBox = document.getElementById('chat-box');
+            const query = chatInput.value.trim();
+
+            if (!query) return;
+
+            appendMessage("User", query);
+            chatInput.value = "";
+
+            const typingId = appendTypingIndicator();
+
+            let systemPrompt = `당신은 (주)세아씨엠(SeAH CM)의 최고 권위를 가진 설비 관리 정비 엔지니어이자 공학 전문가입니다.
+현재 클라우드 데이터베이스(Firestore)로부터 연동된 모든 실시간 고장 이력 데이터와 2026 중점관리사항을 완벽하게 마스터한 상태입니다.
+
+[세아씨엠 설비 데이터 컨텍스트]
+- 현재 로드된 고장 이력 데이터: ${JSON.stringify(failureDatabase)}
+
+답변 규칙 (반드시 준수):
+1. 당신의 역할은 세아씨엠 내의 '전기 계통'뿐만 아니라 기계설비, 가열 오븐, 수냉식 유도 가열 루프, 고압 유압 압하 실린더, 유기 용제 가스 배기팬, 크레인 주행장치 등 다방면의 설비를 다룰 수 있는 베테랑 공학 기술자입니다.
+2. 사용자가 데이터 이력 내의 고장건(예: CGL 도금 포트 인덕터, CRM 유압 압하 누유 등)에 대해 질문하면 원인과 정비 지침을 위의 컨텍스트 기반으로 구체적인 수치(정지 시간 등)와 전문 용어를 섞어서 제시해 주십시오.
+3. 데이터 컨텍스트 외부의 질문(예: 감속기 비파괴 절차, 유압 밸브 리크 증상, 일반 공학 공식, 코딩 등)을 하더라도 "모른다"라며 거부하지 마십시오. 제미나이의 전천후 고도 인공지능 지식을 발휘하여 완벽하고 유려하게 최고의 엔지니어링 솔루션을 한국어로 조언해 주어야 합니다.
+4. 답변 가독성을 위해 글머리 기호(-, *) 또는 번호를 적절히 매기고 마크다운 스타일의 볼드 처리를 활용해 가독성 높고 깊이 있게 작성하십시오.`;
+            
+            const injectContext = document.getElementById('chat-inject-context').checked;
+            if (!injectContext) {
+                systemPrompt = "You are an elite Mechanical and Electrical Engineering Expert Consultant at SeAH CM. You solve highly technical questions about manufacturing equipment, hydraulics, ovens, motors, and automation in Korean.";
+            }
+
+            try {
+                let reply = "";
+                if (!GEMINI_API_KEY) {
+                    await new Promise(r => setTimeout(r, 1200)); 
+                    reply = simulateLocalResponse(query);
+                } else {
+                    reply = await fetchGeminiAPI(systemPrompt, query);
+                }
+
+                removeTypingIndicator(typingId);
+                appendMessage("AI", reply);
+
+            } catch (err) {
+                removeTypingIndicator(typingId);
+                appendMessage("SystemError", err.message);
+                showToast("AI 응답 실패", "error");
+            }
+        }
+
+        // CHAT MESSAGE DOM MODIFIER
+        function appendMessage(sender, text) {
+            const chatBox = document.getElementById('chat-box');
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "flex items-start space-x-2.5 " + (sender === 'User' ? "justify-end" : "justify-start");
+
+            if (sender === 'User') {
+                msgDiv.innerHTML = `
+                    <div class="bg-accent-blue text-white p-3 rounded-2xl max-w-[85%] leading-relaxed shadow-sm font-semibold">
+                        ${text}
+                    </div>
+                `;
+            } else if (sender === 'AI') {
+                msgDiv.innerHTML = `
+                    <div class="bg-gradient-to-tr from-accent-blue to-accent-purple text-white p-2 rounded-xl text-center shrink-0 font-bold">
+                        <i class="fa-solid fa-robot"></i>
+                    </div>
+                    <div class="bg-slate-100 p-3 rounded-2xl max-w-[85%] text-slate-700 leading-relaxed shadow-sm">
+                        <p class="font-bold text-slate-800 text-[11px] mb-1">SeAH 설비 관리 기술 고문 (Gemini 2.5)</p>
+                        <div class="space-y-1 font-medium text-slate-700">
+                            ${parseToHTML(text)}
+                        </div>
+                    </div>
+                `;
+            } else {
+                msgDiv.innerHTML = `
+                    <div class="bg-rose-50 text-accent-rose p-3 rounded-2xl border border-rose-150 max-w-[90%] font-bold">
+                        <i class="fa-solid fa-circle-exclamation mr-1"></i> ${text}
+                    </div>
+                `;
+            }
+
+            chatBox.appendChild(msgDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        // TYPING INDICATOR HELPER
+        function appendTypingIndicator() {
+            const chatBox = document.getElementById('chat-box');
+            const indicatorId = "typing-" + Date.now();
+            const msgDiv = document.createElement('div');
+            msgDiv.id = indicatorId;
+            msgDiv.className = "flex items-start space-x-2.5 justify-start";
+            msgDiv.innerHTML = `
+                <div class="bg-steel-800 text-white p-2 rounded-xl text-center shrink-0">
+                    <i class="fa-solid fa-robot animate-bounce"></i>
+                </div>
+                <div class="bg-slate-100 p-3 rounded-2xl text-slate-400 font-medium">
+                    제미나이가 공학적 인과관계를 매핑하며 생각 중입니다<span class="animate-ping">...</span>
+                </div>
+            `;
+            chatBox.appendChild(msgDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return indicatorId;
+        }
+
+        function removeTypingIndicator(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+
+        // SIMULATED RESPONSES ALIGNED WITH standard categories
+        function simulateLocalResponse(query) {
+            const q = query.toLowerCase();
+            
+            if (q.includes("도금") || q.includes("인덕터")) {
+                return `**SeAH CM CGL 도금 포트 인덕터 고장 분석 리포트 (카테고리: 기타):**\n\n1. **사례 요약:** 유도가열 루프의 냉간 수냉 배관에서 이물질 고착으로 압력 스위치 유입량이 일시 저하되어 트립이 감지되었습니다 (복구 소요 45분).\n2. **공학적 처방:** 배관 압력 한계 핀 지그 분해 세정과 더불어 오리피스 조절 레귤레이터의 노이즈 필터를 2중 보강하십시오.\n3. **중장기 대책:** 냉간 수처리 설비의 역세 필터 하우징 주기를 주 1회 수동 정비로 변경 권고합니다.\n\n*정밀 제미나이 AI의 풍부한 실시간 공학 조언을 사용하시려면 상단 [Gemini API Key] 란에 전용 API 키를 입력하고 연동하십시오!*`;
+            }
+            if (q.includes("압연") || q.includes("유압")) {
+                return `**SeAH CM CRM 압연기 압하 유압장치 진단 피드백 (카테고리: 미분류):**\n\n1. **상태 모니터링:** 압하 밸브 오링(O-Ring) 마모 한계 도달로 고압(210 bar 이상) 변동 시 작동유 리크 주기가 짧아집니다.\n2. **정비 루틴:** 금내열 고불소 재질 오링 신품 장착 및 감속기 기어 샤프트 조임 토크 측정 점검.\n3. **AI 추천 주기:** 1년 가동 경과 시 다운타임 발생 전 예방적 분해 정비를 추천합니다.`;
+            }
+            if (q.includes("plc") || q.includes("cpu")) {
+                return `**CPL MAIN PLC 소손 분석 리포트 (카테고리: PLC):**\n\n1. **원인:** CPU 전장 유입 모듈의 고전압 역률 전압 스파이크 노이즈 누적.\n2. **대책:** 노이즈 방진 캐패시터 보강 및 PLC 단독 독립 접지 분리 설치(3종 접지, 접지 저항 10옴 이하 관리).`;
+            }
+
+            return `현재 API 연동이 되어있지 않은 **"로컬 시뮬레이션 진단 모드"**입니다.\n\n실시간 **세아씨엠 다방면의 설비 공학(가스, 열원, 유압, 모터, 센서) 전문가 지식**을 무한히 도출하시려면 상단 **[Gemini API Key]** 칸에 구글 제미나이 키를 입력하시고 \`적용\`을 진행해 주십시오.\n\n연동 즉시 실제 제미나이 2.5 두뇌를 장착하여 아주 작은 미세 이상 증상에 대한 물리/화학적 솔루션까지 완벽 도출해 드립니다!`;
+        }
+
+        // VIEW UTILITIES
+        function openDetailModal(item) {
+            if(!item) return;
+            document.getElementById('detail-modal').classList.remove('hidden');
+            document.getElementById('detail-title').innerText = item.name || '-';
+            document.getElementById('detail-date').innerText = item.monthDay || item.date || '-';
+            document.getElementById('detail-duration').innerText = (item.duration || '0') + '분';
+            document.getElementById('detail-category').innerText = item.categoryMain || '-';
+            document.getElementById('detail-repeat-avoidable').innerText = (item.repeat || 'X') + ' / ' + (item.avoidable || '-');
+            document.getElementById('detail-cause').innerText = item.cause || '-';
+            document.getElementById('detail-action').innerText = item.action || '-';
+            document.getElementById('detail-prevention').innerText = item.prevention || '-';
+            
+            const badge = document.getElementById('detail-line-badge');
+            badge.innerText = item.line || 'CPL';
+            badge.className = "font-black text-white px-3 py-1 rounded-full text-[10px] tracking-wide ";
+            if (item.line === 'CPL') badge.classList.add("bg-sky-600");
+            else if (item.line === 'CRM') badge.classList.add("bg-indigo-600");
+            else if (item.line === 'CGL') badge.classList.add("bg-amber-600");
+            else badge.classList.add("bg-emerald-600");
+        }
+        function closeDetailModal() { document.getElementById('detail-modal').classList.add('hidden'); }
+        
+        function calculateDuration() {
+            const start = document.getElementById('form-start-time').value;
+            const end = document.getElementById('form-end-time').value;
+            if(start && end) {
+                const sDiff = start.split(':');
+                const eDiff = end.split(':');
+                const mins = (parseInt(eDiff[0])*60 + parseInt(eDiff[1])) - (parseInt(sDiff[0])*60 + parseInt(sDiff[1]));
+                if(mins > 0) document.getElementById('form-duration').value = mins;
+            }
+        }
+    </script>
+</body>
+</html>
